@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DIMS, getCupPositions } from './config.js?v=4';
+import { DIMS, getCupPositions } from './config.js?v=5';
 
 /**
  * Builds a smooth 3D teardrop LatheGeometry (real 3D volume, zero flat billboards)

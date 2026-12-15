@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { getResponsiveDefaultCamera } from './config.js?v=4';
-import { createMenorahMaterials } from './materials.js?v=4';
-import { setupEnvironment } from './environment.js?v=4';
-import { buildBaseGroup } from './geometry/base.js?v=4';
-import { buildFeetGroup } from './geometry/feet.js?v=4';
-import { buildCupsGroup } from './geometry/cups.js?v=4';
-import { buildCandlesSystem } from './candles.js?v=4';
-import { buildFlamesSystem } from './flames.js?v=4';
+import { getResponsiveDefaultCamera } from './config.js?v=5';
+import { createMenorahMaterials } from './materials.js?v=5';
+import { setupEnvironment } from './environment.js?v=5';
+import { buildBaseGroup } from './geometry/base.js?v=5';
+import { buildFeetGroup } from './geometry/feet.js?v=5';
+import { buildCupsGroup } from './geometry/cups.js?v=5';
+import { buildCandlesSystem } from './candles.js?v=5';
+import { buildFlamesSystem } from './flames.js?v=5';
 
 const canvasContainer = document.getElementById('viewport');
 const loaderEl = document.getElementById('loader');

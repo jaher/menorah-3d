@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { assetUrl } from './config.js?v=4';
+import { assetUrl } from './config.js?v=5';
 
 /**
  * Generates subtle procedural micro-grain / patina canvas maps for aged silver metal

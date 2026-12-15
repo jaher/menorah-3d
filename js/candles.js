@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { DIMS, getCupPositions } from './config.js?v=4';
-import { CandleWaxDripSystem } from './wax-drips.js?v=4';
+import { DIMS, getCupPositions } from './config.js?v=5';
+import { CandleWaxDripSystem } from './wax-drips.js?v=5';
 
 /**
  * Exact traditional blue & ivory dipped Hanukkah wax candle palette from jaher/hanukkah-3d
