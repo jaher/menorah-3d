@@ -1,4 +1,4 @@
-export const ASSET_VERSION = '3';
+export const ASSET_VERSION = '4';
 
 export function assetUrl(path) {
   return `${path}?v=${ASSET_VERSION}`;
@@ -48,7 +48,7 @@ export function getCupPositions() {
       baseY,
       rimY: baseY + DIMS.cupHeight,
       isShamash,
-      // Traditional lighting order: shamash (0), then right-to-left (index 8 = night 1 ... index 1 = night 8)
+      // Traditional Hanukkah placement order: shamash (0), then right-to-left (index 8 = night 1 ... index 1 = night 8)
       nightNumber: isShamash ? 0 : DIMS.cupCount - i,
     });
   }
@@ -61,16 +61,23 @@ export const CAMERA_DEFAULT = {
   target: [0, 3.6, 0],
 };
 
-export function getResponsiveDefaultCamera(width, height) {
+export const CAMERA_CANDLES = {
+  // Slightly raised & pulled-back 3/4 framing when tall Hanukkah wax candles are placed
+  position: [17.5, 16.2, 39.0],
+  target: [0, 6.2, 0],
+};
+
+export function getResponsiveDefaultCamera(width, height, withCandles = false) {
+  const base = withCandles ? CAMERA_CANDLES : CAMERA_DEFAULT;
   const aspect = width / Math.max(1, height);
-  // Pull back cleanly on portrait phones so all 9 cups stay framed with breathing room
+  // Pull back cleanly on portrait phones so all 9 cups / candles stay framed with breathing room
   const distScale = aspect < 0.85 ? Math.min(1.85, 1.08 / Math.max(0.42, aspect)) : 1.0;
   return {
     position: [
-      CAMERA_DEFAULT.position[0] * distScale,
-      CAMERA_DEFAULT.position[1] * (1 + (distScale - 1) * 0.62),
-      CAMERA_DEFAULT.position[2] * distScale,
+      base.position[0] * distScale,
+      base.position[1] * (1 + (distScale - 1) * 0.58),
+      base.position[2] * distScale,
     ],
-    target: [...CAMERA_DEFAULT.target],
+    target: [...base.target],
   };
 }

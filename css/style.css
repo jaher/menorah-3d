@@ -1,13 +1,15 @@
 :root {
-  --bg-panel: rgba(24, 20, 17, 0.78);
-  --bg-panel-hover: rgba(44, 36, 30, 0.92);
+  --bg-panel: rgba(24, 20, 17, 0.80);
+  --bg-panel-hover: rgba(44, 36, 30, 0.94);
   --border-subtle: rgba(226, 214, 194, 0.22);
   --border-active: rgba(240, 194, 114, 0.72);
   --text-primary: #f4eee4;
   --text-muted: #c9bfb0;
   --accent-gold: #e8b863;
+  --accent-blue: #6aa9f0;
   --accent-flame: #ff9c38;
   --accent-glow: rgba(232, 184, 99, 0.22);
+  --candle-glow: rgba(88, 152, 232, 0.24);
   --flame-glow: rgba(255, 152, 46, 0.28);
   --shadow-soft: 0 10px 30px rgba(10, 7, 5, 0.34);
 }
@@ -166,7 +168,7 @@ body {
 .dock-row {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 
 .dock-divider {
@@ -174,6 +176,7 @@ body {
   height: 22px;
   background: var(--border-subtle);
   margin: 0 2px;
+  flex-shrink: 0;
 }
 
 .btn {
@@ -181,22 +184,36 @@ body {
   border: 1px solid var(--border-subtle);
   background: rgba(255, 255, 255, 0.06);
   color: var(--text-primary);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-weight: 500;
   line-height: 1;
-  padding: 9px 13px;
+  padding: 9px 12px;
   border-radius: 10px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   white-space: nowrap;
-  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
 }
 
-.btn:hover {
+.btn:hover:not(:disabled) {
   background: var(--bg-panel-hover);
   border-color: rgba(226, 214, 194, 0.42);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.btn-subtle.is-hidden-soft {
+  display: none;
+}
+
+.btn-subtle {
+  padding: 9px 10px;
+  color: var(--text-muted);
 }
 
 .btn:focus-visible,
@@ -209,6 +226,16 @@ body {
   background: var(--accent-glow);
   border-color: var(--border-active);
   color: #fff5df;
+}
+
+.btn-candle.is-active {
+  background: var(--candle-glow);
+  border-color: rgba(124, 178, 245, 0.72);
+  color: #eef6ff;
+}
+
+.btn-candle .candle-icon {
+  color: #96c4f8;
 }
 
 .btn-flame.is-lit {
@@ -226,7 +253,7 @@ body {
 .night-selector {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   padding: 3px 5px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.04);
@@ -234,11 +261,11 @@ body {
 }
 
 .night-label {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text-muted);
-  padding: 0 5px 0 4px;
+  padding: 0 4px 0 3px;
   user-select: none;
 }
 
@@ -249,7 +276,7 @@ body {
   color: var(--text-muted);
   font-size: 0.78rem;
   font-weight: 600;
-  width: 26px;
+  width: 25px;
   height: 26px;
   padding: 0;
   border-radius: 7px;
@@ -265,8 +292,13 @@ body {
   color: var(--text-primary);
 }
 
-.night-btn.is-active-night {
-  background: rgba(255, 165, 58, 0.18);
+.night-selector.has-candles .night-btn.is-active-night {
+  background: rgba(94, 158, 236, 0.22);
+  color: #dcecff;
+}
+
+.night-selector.is-lit .night-btn.is-active-night {
+  background: rgba(255, 165, 58, 0.20);
   color: #ffdf9e;
 }
 
@@ -297,7 +329,24 @@ body {
   pointer-events: none;
 }
 
-@media (max-width: 780px) {
+@media (max-width: 960px) {
+  .hud-dock {
+    flex-direction: column;
+    gap: 7px;
+    padding: 8px 9px;
+  }
+
+  .dock-divider {
+    display: none;
+  }
+
+  .dock-row {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 640px) {
   .hud-header {
     top: 10px;
     left: 10px;
@@ -319,24 +368,18 @@ body {
   .hud-dock {
     width: calc(100vw - 16px);
     bottom: max(10px, env(safe-area-inset-bottom));
-    padding: 8px 8px;
-    gap: 7px;
-    flex-direction: column;
-  }
-
-  .dock-divider {
-    display: none;
+    padding: 7px 8px;
+    gap: 6px;
   }
 
   .dock-row {
     width: 100%;
-    justify-content: center;
-    gap: 6px;
+    gap: 5px;
   }
 
   .btn {
-    padding: 9px 10px;
-    font-size: 0.78rem;
+    padding: 8px 9px;
+    font-size: 0.76rem;
     flex: 1 1 auto;
     justify-content: center;
   }
@@ -353,8 +396,8 @@ body {
   }
 
   .night-btn {
-    width: 28px;
-    height: 28px;
-    font-size: 0.8rem;
+    width: 27px;
+    height: 27px;
+    font-size: 0.78rem;
   }
 }

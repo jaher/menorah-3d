@@ -1,17 +1,22 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { getResponsiveDefaultCamera } from './config.js?v=3';
-import { createMenorahMaterials } from './materials.js?v=3';
-import { setupEnvironment } from './environment.js?v=3';
-import { buildBaseGroup } from './geometry/base.js?v=3';
-import { buildFeetGroup } from './geometry/feet.js?v=3';
-import { buildCupsGroup } from './geometry/cups.js?v=3';
-import { buildFlamesSystem } from './flames.js?v=3';
+import { getResponsiveDefaultCamera } from './config.js?v=4';
+import { createMenorahMaterials } from './materials.js?v=4';
+import { setupEnvironment } from './environment.js?v=4';
+import { buildBaseGroup } from './geometry/base.js?v=4';
+import { buildFeetGroup } from './geometry/feet.js?v=4';
+import { buildCupsGroup } from './geometry/cups.js?v=4';
+import { buildCandlesSystem } from './candles.js?v=4';
+import { buildFlamesSystem } from './flames.js?v=4';
 
 const canvasContainer = document.getElementById('viewport');
 const loaderEl = document.getElementById('loader');
 const loaderBar = document.getElementById('loader-bar');
 const loaderText = document.getElementById('loader-text');
+const headerSubEl = document.getElementById('hud-subtitle');
+const btnPutCandle = document.getElementById('btn-put-candle');
+const btnPutCandleLabel = document.getElementById('btn-put-candle-label');
+const btnClearCandles = document.getElementById('btn-clear-candles');
 const btnFlames = document.getElementById('btn-flames');
 const btnFlamesLabel = document.getElementById('btn-flames-label');
 const nightButtons = Array.from(document.querySelectorAll('.night-btn'));
@@ -43,12 +48,12 @@ async function init() {
 
   const scene = new THREE.Scene();
 
-  const initialCam = getResponsiveDefaultCamera(window.innerWidth, window.innerHeight);
+  const initialCam = getResponsiveDefaultCamera(window.innerWidth, window.innerHeight, false);
   const camera = new THREE.PerspectiveCamera(
     34,
     window.innerWidth / window.innerHeight,
     0.2,
-    220
+    240
   );
   camera.position.set(...initialCam.position);
 
@@ -61,7 +66,7 @@ async function init() {
   controls.rotateSpeed = 0.78;
   controls.zoomSpeed = 0.9;
   controls.minDistance = 7.5;
-  controls.maxDistance = 72;
+  controls.maxDistance = 82;
   controls.maxPolarAngle = Math.PI * 0.485;
   controls.minPolarAngle = 0.08;
   controls.autoRotate = true;
@@ -91,41 +96,18 @@ async function init() {
     });
   }
 
-  function resetView(immediate = false) {
-    const view = getResponsiveDefaultCamera(window.innerWidth, window.innerHeight);
-    if (immediate) {
-      resetAnim = null;
-      camera.position.set(...view.position);
-      controls.target.set(...view.target);
-      controls.update();
-      return;
-    }
-    resetAnim = {
-      startTime: performance.now(),
-      duration: 700,
-      fromPos: camera.position.clone(),
-      toPos: new THREE.Vector3(...view.position),
-      fromTarget: controls.target.clone(),
-      toTarget: new THREE.Vector3(...view.target),
-    };
-  }
-
-  if (btnReset) {
-    btnReset.addEventListener('click', () => resetView(false));
-  }
-
   // Load environment & relief PBR textures in parallel
-  setProgress(0.32, 'Loading granite countertop & relief maps…');
+  setProgress(0.30, 'Loading granite countertop & relief maps…');
   const textureLoader = new THREE.TextureLoader();
   const [env, materials] = await Promise.all([
     setupEnvironment(scene, renderer, textureLoader, (p) =>
-      setProgress(0.32 + p * 0.3, 'Preparing reflections…')
+      setProgress(0.30 + p * 0.3, 'Preparing reflections…')
     ),
     createMenorahMaterials(renderer, textureLoader),
   ]);
 
   // Build Menorah 3D geometry with real displaced Jerusalem & cup reliefs
-  setProgress(0.76, 'Sculpting Jerusalem Old City bas-relief…');
+  setProgress(0.72, 'Sculpting Jerusalem Old City bas-relief…');
   const menorahGroup = new THREE.Group();
   menorahGroup.name = 'HanukkahMenorah';
 
@@ -138,51 +120,196 @@ async function init() {
   menorahGroup.add(cupsGroup);
   scene.add(menorahGroup);
 
-  // Build interactive oil pools, wicks & flickering flames (shamash + nights 1-8)
-  setProgress(0.90, 'Preparing oil wicks & candlelight…');
-  const flames = buildFlamesSystem(scene);
+  // Build traditional Hanukkah blue & ivory wax candles + molten wax drips & flames
+  setProgress(0.88, 'Preparing Hanukkah wax candles & candlelight…');
+  const candles = buildCandlesSystem(scene);
+  const flames = buildFlamesSystem(scene, candles);
 
-  function syncFlamesUI() {
-    const st = flames.getState();
+  function animateCameraTo(view, duration = 700) {
+    resetAnim = {
+      startTime: performance.now(),
+      duration,
+      fromPos: camera.position.clone(),
+      toPos: new THREE.Vector3(...view.position),
+      fromTarget: controls.target.clone(),
+      toTarget: new THREE.Vector3(...view.target),
+    };
+  }
+
+  function resetView(immediate = false) {
+    const view = getResponsiveDefaultCamera(
+      window.innerWidth,
+      window.innerHeight,
+      candles.hasAnyCandles()
+    );
+    if (immediate) {
+      resetAnim = null;
+      camera.position.set(...view.position);
+      controls.target.set(...view.target);
+      controls.update();
+      return;
+    }
+    animateCameraTo(view, 700);
+  }
+
+  if (btnReset) {
+    btnReset.addEventListener('click', () => resetView(false));
+  }
+
+  function syncUI() {
+    const cSt = candles.getState();
+    const fSt = flames.getState();
+
+    if (btnPutCandle && btnPutCandleLabel) {
+      const full = cSt.mainPlacedCount >= 8 && cSt.placedCount >= 9;
+      btnPutCandle.classList.toggle('is-active', cSt.hasCandles);
+      if (!cSt.hasCandles) {
+        btnPutCandleLabel.textContent = 'Put Candle';
+      } else if (full) {
+        btnPutCandleLabel.textContent = 'All 8 Placed';
+      } else {
+        btnPutCandleLabel.textContent = `+ Candle (${cSt.mainPlacedCount}/8)`;
+      }
+    }
+
+    if (btnClearCandles) {
+      btnClearCandles.disabled = !cSt.hasCandles;
+      btnClearCandles.classList.toggle('is-hidden-soft', !cSt.hasCandles);
+    }
+
     if (btnFlames) {
-      btnFlames.setAttribute('aria-pressed', String(st.isLit));
-      btnFlames.classList.toggle('is-lit', st.isLit);
+      btnFlames.setAttribute('aria-pressed', String(fSt.isLit));
+      btnFlames.classList.toggle('is-lit', fSt.isLit);
     }
     if (btnFlamesLabel) {
-      btnFlamesLabel.textContent = st.isLit ? 'Extinguish' : 'Light Flames';
+      btnFlamesLabel.textContent = fSt.isLit ? 'Extinguish' : 'Light Flames';
     }
+
+    const activeNightCount = cSt.hasCandles ? cSt.mainPlacedCount : fSt.night;
     if (nightGroupEl) {
-      nightGroupEl.classList.toggle('is-lit', st.isLit);
+      nightGroupEl.classList.toggle('is-lit', fSt.isLit);
+      nightGroupEl.classList.toggle('has-candles', cSt.hasCandles);
     }
     for (const b of nightButtons) {
       const n = Number(b.dataset.night);
-      const isSelected = n === st.night;
+      const isSelected = cSt.hasCandles ? n === activeNightCount : n === fSt.night;
       b.classList.toggle('is-selected', isSelected);
-      b.classList.toggle('is-active-night', st.isLit && n <= st.night);
+      b.classList.toggle('is-active-night', (fSt.isLit || cSt.hasCandles) && n <= activeNightCount);
       b.setAttribute('aria-pressed', String(isSelected));
     }
+
+    if (headerSubEl) {
+      if (cSt.hasCandles) {
+        const nTxt = cSt.mainPlacedCount > 0 ? `Night ${cSt.mainPlacedCount}` : 'Shamash';
+        headerSubEl.textContent = fSt.isLit
+          ? `Hanukkah candles · ${nTxt} · Placed R→L, lit L→R`
+          : `Hanukkah candles · ${nTxt} · Click any cup to add/remove`;
+      } else {
+        headerSubEl.textContent = 'Aged silver Hanukkiah · 9 oil cups & raised shamash';
+      }
+    }
+  }
+
+  // Put next Hanukkah candle in authentic right-to-left order (Shamash + Night 1 -> Night 8)
+  if (btnPutCandle) {
+    btnPutCandle.addEventListener('click', () => {
+      const hadCandlesBefore = candles.hasAnyCandles();
+      const nightAdded = candles.addNextHanukkahCandle();
+      flames.setNight(nightAdded);
+      flames.refreshFromCandles();
+      syncUI();
+      if (!hadCandlesBefore) {
+        const view = getResponsiveDefaultCamera(window.innerWidth, window.innerHeight, true);
+        animateCameraTo(view, 750);
+      }
+    });
+  }
+
+  if (btnClearCandles) {
+    btnClearCandles.addEventListener('click', () => {
+      candles.clearCandles({ animate: true });
+      flames.refreshFromCandles();
+      syncUI();
+      const view = getResponsiveDefaultCamera(window.innerWidth, window.innerHeight, false);
+      animateCameraTo(view, 650);
+    });
   }
 
   if (btnFlames) {
     btnFlames.addEventListener('click', () => {
       const st = flames.getState();
       flames.setLit(!st.isLit);
-      syncFlamesUI();
+      syncUI();
     });
+  }
+
+  function selectNightAction(n) {
+    if (candles.hasAnyCandles()) {
+      candles.placeForNight(n, { animate: true });
+      flames.setNight(n);
+      flames.refreshFromCandles();
+    } else {
+      flames.setNight(n);
+      flames.setLit(true);
+    }
+    syncUI();
   }
 
   for (const b of nightButtons) {
-    b.addEventListener('click', () => {
-      flames.setNight(Number(b.dataset.night));
-      flames.setLit(true);
-      syncFlamesUI();
-    });
+    b.addEventListener('click', () => selectNightAction(Number(b.dataset.night)));
   }
-  syncFlamesUI();
+
+  // Keyboard shortcuts 1-8 and 0 (Shamash only), matching jaher/hanukkah-3d
+  window.addEventListener('keydown', (ev) => {
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (ev.key >= '1' && ev.key <= '8') {
+      selectNightAction(Number(ev.key));
+    } else if (ev.key === '0' && candles.hasAnyCandles()) {
+      candles.placeForNight(0, { animate: true });
+      flames.refreshFromCandles();
+      syncUI();
+    }
+  });
+
+  // Direct 3D click/tap on any cup to put or remove its Hanukkah wax candle
+  const raycaster = new THREE.Raycaster();
+  const pointerNdc = new THREE.Vector2();
+  let pointerDownPos = null;
+
+  renderer.domElement.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+    pointerDownPos = { x: ev.clientX, y: ev.clientY };
+  });
+
+  renderer.domElement.addEventListener('pointerup', (ev) => {
+    if (!pointerDownPos) return;
+    const dist = Math.hypot(ev.clientX - pointerDownPos.x, ev.clientY - pointerDownPos.y);
+    pointerDownPos = null;
+    if (dist > 6) return;
+
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointerNdc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointerNdc, camera);
+    const hits = raycaster.intersectObjects(candles.hitTargets, false);
+    if (hits.length > 0) {
+      const cupIndex = hits[0].object.userData.cupIndex;
+      const hadBefore = candles.hasAnyCandles();
+      candles.toggleCupCandle(cupIndex);
+      flames.refreshFromCandles();
+      syncUI();
+      if (!hadBefore && candles.hasAnyCandles()) {
+        const view = getResponsiveDefaultCamera(window.innerWidth, window.innerHeight, true);
+        animateCameraTo(view, 750);
+      }
+    }
+  });
+
+  syncUI();
 
   // Room lighting presets for smooth transition between daylight & warm Hanukkah evening
   const dayBg = new THREE.Color('#dad6ce');
-  const nightBg = new THREE.Color('#27211d');
+  const nightBg = new THREE.Color('#241e1a');
   const currentBg = dayBg.clone();
   const baseLightIntensities = {
     hemi: env.lights.hemiLight.intensity,
@@ -223,7 +350,8 @@ async function init() {
       if (t >= 1) resetAnim = null;
     }
 
-    // Update flickering flames & smoothly shift room lighting toward cozy warm dusk when lit
+    candles.update(dt);
+
     const targetAmbiance = flames.update(elapsed, dt);
     ambianceMix += (targetAmbiance - ambianceMix) * Math.min(1, dt * 4.2);
 
@@ -235,8 +363,8 @@ async function init() {
     env.lights.keyLight.intensity = THREE.MathUtils.lerp(baseLightIntensities.key, 0.42, ambianceMix);
     env.lights.fillLight.intensity = THREE.MathUtils.lerp(baseLightIntensities.fill, 0.20, ambianceMix);
     env.lights.backLight.intensity = THREE.MathUtils.lerp(baseLightIntensities.back, 0.36, ambianceMix);
-    scene.environmentIntensity = THREE.MathUtils.lerp(1.0, 0.42, ambianceMix);
-    renderer.toneMappingExposure = THREE.MathUtils.lerp(1.05, 1.14, ambianceMix);
+    scene.environmentIntensity = THREE.MathUtils.lerp(1.0, 0.44, ambianceMix);
+    renderer.toneMappingExposure = THREE.MathUtils.lerp(1.05, 1.15, ambianceMix);
 
     controls.update();
     renderer.render(scene, camera);
@@ -258,9 +386,17 @@ async function init() {
     controls,
     menorahGroup,
     env,
+    candles,
     flames,
     resetView,
     getFlameState: () => flames.getState(),
+    getCandleState: () => candles.getState(),
+    placeCandlesForNight(n, animateDrop = false) {
+      candles.placeForNight(n, { animate: animateDrop });
+      flames.setNight(n);
+      flames.refreshFromCandles();
+      syncUI();
+    },
     setCameraView(pos, target) {
       controls.autoRotate = false;
       updateAutoRotateUI();
