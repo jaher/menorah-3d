@@ -1,15 +1,51 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Menorah 3D</title>
-<style>body{font-family:Georgia,serif;background:#141210;color:#e8e0d0;display:grid;place-items:center;min-height:100vh;margin:0}main{text-align:center;padding:2rem}</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Jerusalem Old City Silver Menorah — 3D Reconstruction</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231b1714'/%3E%3Crect x='4' y='21' width='24' height='5' rx='2.5' fill='%23c4bdb0'/%3E%3Cpath d='M7 10v11M11.5 14v7M16 14v7M20.5 14v7M25 14v7' stroke='%23dcd5c7' stroke-width='2.2' stroke-linecap='round'/%3E%3Ccircle cx='7' cy='7' r='2' fill='%23f5b951'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css?v=1">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/three.module.min.js?v=1",
+      "three/addons/controls/OrbitControls.js": "./vendor/three/OrbitControls.js?v=1"
+    }
+  }
+  </script>
 </head>
 <body>
-<main>
-<h1>Menorah 3D</h1>
-<p>The interactive 3D reconstruction is being built.</p>
-</main>
+  <div id="viewport" aria-label="Interactive 3D Hanukkah menorah viewer"></div>
+
+  <div id="loader" role="status" aria-live="polite">
+    <div class="loader-card">
+      <h2 class="loader-title">Jerusalem Silver Menorah</h2>
+      <p id="loader-text" class="loader-sub">Loading 3D reconstruction…</p>
+      <div class="loader-track">
+        <div id="loader-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <header class="hud-header">
+    <h1>Jerusalem Old City Menorah</h1>
+    <p>Aged silver Hanukkiah · 9 oil cups &amp; raised shamash</p>
+  </header>
+
+  <div class="hud-hint">Drag to orbit · Scroll to zoom · Right-drag to pan</div>
+
+  <nav class="hud-dock" aria-label="3D viewer controls">
+    <button id="btn-autorotate" class="btn is-active" type="button" aria-pressed="true">
+      <svg class="btn-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.8v2.7h-2.7"/></svg>
+      Auto-Rotate
+    </button>
+    <button id="btn-reset" class="btn" type="button">
+      <svg class="btn-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"/></svg>
+      Reset View
+    </button>
+  </nav>
+
+  <script type="module" src="js/main.js?v=1"></script>
 </body>
 </html>
