@@ -1,91 +1,118 @@
 import * as THREE from 'three';
-import { DIMS, getCupPositions } from './config.js?v=5';
+import { DIMS, getCupPositions } from './config.js?v=6';
 
 /**
- * Builds a smooth 3D teardrop LatheGeometry (real 3D volume, zero flat billboards)
- * with base at y = 0 and tip at y = height.
+ * Exact sculpted 3D volumetric teardrop flame geometry ported from jaher/hanukkah-3d
+ * (scaled to cm units: ~3.2 cm realistic flickering flame hugging the wick tip).
  */
-function createTeardropGeometry(radius, height, radialSegs = 20, heightSegs = 18) {
-  const pts = [];
-  for (let i = 0; i <= heightSegs; i++) {
-    const t = i / heightSegs;
-    const r = radius * Math.sin(t * Math.PI) * Math.pow(1 - t, 0.42) * 1.48;
-    const y = t * height;
-    pts.push(new THREE.Vector2(Math.max(0.001, r), y));
+function createFlameGeometry() {
+  const points = [];
+  const steps = 28;
+  const height = 2.95;
+  const maxR = 0.44;
+
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps; // 0 = wick base, 1 = flame tip
+    const r = maxR * Math.sin(Math.pow(t, 0.54) * Math.PI) * Math.pow(1.0 - t * 0.28, 0.55);
+    points.push(new THREE.Vector2(Math.max(0.001, r), t * height));
   }
-  return new THREE.LatheGeometry(pts, radialSegs);
+
+  const geo = new THREE.LatheGeometry(points, 22);
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    uv.setY(i, Math.min(1.0, Math.max(0.0, pos.getY(i) / height)));
+  }
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /**
- * Custom shader material for realistic volumetric 3D flames with smooth
- * vertical color gradient (blue combustion base -> white-gold core -> amber tip).
+ * Photographic flame shader ported from jaher/hanukkah-3d:
+ *  - Translucent cobalt-blue combustion base hugging directly around the wick tip
+ *  - Incandescent cream-gold heart
+ *  - Rich warm golden-amber flame body & glowing tangerine-orange tip
+ *  - Organic multi-harmonic upward turbulence anchored strictly at y = 0 (wick tip!)
  */
-function createFlameShaderMaterial({ innerColor, midColor, outerColor, baseBlue = 0.0, opacity = 0.95 }) {
+function createFlameShaderMaterial(seed) {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.FrontSide,
+    blending: THREE.NormalBlending,
+    side: THREE.DoubleSide,
     uniforms: {
       uTime: { value: 0 },
-      uSeed: { value: 0 },
-      uIntensity: { value: 1.0 },
-      uInnerColor: { value: new THREE.Color(innerColor) },
-      uMidColor: { value: new THREE.Color(midColor) },
-      uOuterColor: { value: new THREE.Color(outerColor) },
-      uBaseBlue: { value: baseBlue },
-      uOpacity: { value: opacity },
+      uSeed: { value: seed },
+      uIntensity: { value: 0.0 },
     },
     vertexShader: /* glsl */ `
       uniform float uTime;
       uniform float uSeed;
+      uniform float uIntensity;
       varying float vHeight;
-      varying vec3 vNormal;
-      varying vec3 vViewDir;
+      varying float vFresnel;
 
       void main() {
-        vec3 pos = position;
-        float h = clamp(position.y / 1.85, 0.0, 1.0);
-        vHeight = h;
+        vHeight = uv.y;
+        vec3 p = position;
 
-        float swayX = (sin(uTime * 5.8 + uSeed * 6.28) * 0.085 + sin(uTime * 11.3 + uSeed * 13.7) * 0.035) * h * h;
-        float swayZ = (cos(uTime * 4.9 + uSeed * 9.13) * 0.075 + cos(uTime * 9.7 + uSeed * 4.21) * 0.03) * h * h;
-        float stretch = 1.0 + sin(uTime * 8.4 + uSeed * 17.3) * 0.065 * h;
-        pos.x += swayX;
-        pos.z += swayZ;
-        pos.y *= stretch;
+        // Gentle upward breath + organic multi-harmonic draft sway (anchored at wick y=0!)
+        float t = uTime * 3.8 + uSeed * 17.3;
+        float swayX = (sin(t * 1.15 + p.y * 0.85) * 0.65 + sin(t * 2.6 + uSeed) * 0.35) * 0.16;
+        float swayZ = (cos(t * 0.92 + p.y * 0.72) * 0.65 + cos(t * 2.1 - uSeed) * 0.35) * 0.14;
+        float stretch = 1.0 + 0.08 * sin(t * 2.3 + uSeed * 3.1) + 0.04 * cos(t * 5.1);
 
-        vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
-        vNormal = normalize(normalMatrix * normal);
-        vViewDir = normalize(-mvPos.xyz);
+        float bend = vHeight * vHeight;
+        p.x += swayX * bend;
+        p.z += swayZ * bend;
+        p.y *= stretch;
+
+        p *= max(0.0001, uIntensity);
+
+        vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+        vec3 viewDir = normalize(-mvPos.xyz);
+        vec3 viewNormal = normalize(normalMatrix * normal);
+        vFresnel = abs(dot(viewDir, viewNormal));
+
         gl_Position = projectionMatrix * mvPos;
       }
     `,
     fragmentShader: /* glsl */ `
-      uniform vec3 uInnerColor;
-      uniform vec3 uMidColor;
-      uniform vec3 uOuterColor;
-      uniform float uBaseBlue;
-      uniform float uOpacity;
+      uniform float uTime;
+      uniform float uSeed;
       uniform float uIntensity;
       varying float vHeight;
-      varying vec3 vNormal;
-      varying vec3 vViewDir;
+      varying float vFresnel;
 
       void main() {
-        float ndotv = abs(dot(normalize(vNormal), normalize(vViewDir)));
-        float core = pow(ndotv, 0.65);
+        if (uIntensity < 0.01) discard;
 
-        vec3 col = mix(uOuterColor, uMidColor, smoothstep(0.12, 0.72, core));
-        col = mix(col, uInnerColor, smoothstep(0.55, 0.95, core) * (1.0 - vHeight * 0.55));
+        float t = uTime * 5.0 + uSeed * 11.7;
+        float shimmer = 0.94 + 0.06 * sin(t * 1.9 + vHeight * 8.0);
 
-        float blueMask = smoothstep(0.24, 0.02, vHeight) * uBaseBlue;
-        col = mix(col, vec3(0.25, 0.52, 1.0), blueMask * 0.78);
+        vec3 colBlue   = vec3(0.22, 0.46, 0.94);
+        vec3 colCore   = vec3(1.00, 0.95, 0.72);
+        vec3 colGold   = vec3(1.00, 0.62, 0.12);
+        vec3 colOrange = vec3(0.92, 0.24, 0.02);
 
-        float tipFade = 1.0 - smoothstep(0.72, 1.0, vHeight);
-        float baseFade = smoothstep(0.0, 0.08, vHeight);
-        float alpha = core * tipFade * baseFade * uOpacity * uIntensity;
-        gl_FragColor = vec4(col * (1.0 + 0.35 * core) * uIntensity, alpha);
+        vec3 color = mix(colBlue, colCore, smoothstep(0.06, 0.20, vHeight));
+        color = mix(color, colGold, smoothstep(0.32, 0.68, vHeight));
+        color = mix(color, colOrange, smoothstep(0.70, 0.96, vHeight));
+
+        float coreBoost = pow(clamp(vFresnel, 0.0, 1.0), 2.1)
+          * smoothstep(0.16, 0.34, vHeight)
+          * (1.0 - smoothstep(0.56, 0.84, vHeight));
+        color = mix(color, vec3(1.0, 0.98, 0.88), coreBoost * 0.85);
+
+        float rim = 1.0 - clamp(vFresnel, 0.0, 1.0);
+        color = mix(color, colOrange, rim * 0.42 * smoothstep(0.22, 0.50, vHeight));
+
+        float edgeFade = smoothstep(0.04, 0.40, vFresnel);
+        float baseFade = smoothstep(0.0, 0.07, vHeight);
+        float tipFade  = 1.0 - smoothstep(0.86, 1.0, vHeight);
+        float alpha = clamp(edgeFade * baseFade * tipFade * 0.98 * uIntensity, 0.0, 1.0);
+
+        gl_FragColor = vec4(color * 1.45 * shimmer, alpha);
       }
     `,
   });
@@ -93,10 +120,9 @@ function createFlameShaderMaterial({ innerColor, midColor, outerColor, baseBlue 
 
 /**
  * Builds oil pools, floating wicks, 3D volumetric flames, and flickering warm point lights
- * for all 9 cups. Seamlessly adapts to BOTH:
- *  - Oil mode (flames seated atop floating oil wicks inside the silver cups)
- *  - Hanukkah Wax Candles mode (flames elevated atop the tapered wax candle wicks,
- *    igniting in authentic Hanukkah order: Shamash first, then LEFT-TO-RIGHT!)
+ * for all 9 cups. Locks every flame DEAD-CENTER onto the exact 3D world position of either:
+ *  - The candle's charred wick tip rod (in Wax Candles mode, with blue base wrapping right around the tip!)
+ *  - The floating oil wick tip (in Oil-Cup mode)
  */
 export function buildFlamesSystem(scene, candlesSystem) {
   const group = new THREE.Group();
@@ -132,9 +158,8 @@ export function buildFlamesSystem(scene, candlesSystem) {
     metalness: 0.0,
   });
 
-  const outerFlameGeo = createTeardropGeometry(0.32, 1.85, 22, 18);
-  const innerFlameGeo = createTeardropGeometry(0.17, 1.12, 18, 14);
-  const haloGeo = new THREE.SphereGeometry(0.95, 16, 12);
+  const flameGeo = createFlameGeometry();
+  const haloGeo = new THREE.SphereGeometry(1.15, 16, 12);
 
   const haloMatBase = new THREE.ShaderMaterial({
     transparent: true,
@@ -159,20 +184,20 @@ export function buildFlamesSystem(scene, candlesSystem) {
       varying vec3 vViewDir;
       void main() {
         float ndotv = max(0.0, dot(normalize(vNormal), normalize(vViewDir)));
-        float glow = pow(ndotv, 2.8) * 0.32 * uIntensity;
+        float glow = pow(ndotv, 2.7) * 0.34 * uIntensity;
         gl_FragColor = vec4(vec3(1.0, 0.62, 0.18) * glow, glow);
       }
     `,
   });
 
   const entries = [];
+  const tmpWickPos = new THREE.Vector3();
 
   for (const info of cupMeta) {
     const oilY = info.rimY - 0.56;
     const cupEntry = new THREE.Group();
     cupEntry.position.set(info.x, oilY, 0);
 
-    // Oil surface & floating wick (hidden automatically when a wax candle sits inside this cup)
     const oilAssembly = new THREE.Group();
     const oilMesh = new THREE.Mesh(oilSurfaceGeo, oilMat.clone());
     oilMesh.receiveShadow = true;
@@ -187,42 +212,29 @@ export function buildFlamesSystem(scene, candlesSystem) {
     oilAssembly.add(wick);
     cupEntry.add(oilAssembly);
 
-    // World-space flame anchor (moves smoothly between oil wick & wax candle wick tip)
-    const defaultFlameWorldY = oilY + 0.36;
+    // Exact oil wick tip world coordinates
+    const oilWickTipPos = new THREE.Vector3(info.x, oilY + 0.43, 0);
+
+    // World-space flame anchor locked dead-center onto the exact active wick tip (X, Y, Z!)
     const flameAnchor = new THREE.Group();
-    flameAnchor.position.set(info.x, defaultFlameWorldY, 0);
+    flameAnchor.position.copy(oilWickTipPos);
     flameAnchor.visible = false;
 
-    const seed = (info.index + 1) * 0.371;
-    const outerMat = createFlameShaderMaterial({
-      innerColor: '#fff6d0',
-      midColor: '#ffb536',
-      outerColor: '#ff5d0a',
-      baseBlue: 0.9,
-      opacity: 0.88,
-    });
-    outerMat.uniforms.uSeed.value = seed;
+    const seed = info.isShamash ? 1.37 : 4.2 + info.nightNumber * 7.13;
+    const flameScale = info.isShamash ? 1.08 : 0.92 + (info.index % 3) * 0.03;
 
-    const innerMat = createFlameShaderMaterial({
-      innerColor: '#ffffff',
-      midColor: '#fff3b8',
-      outerColor: '#ffbe40',
-      baseBlue: 0.35,
-      opacity: 0.96,
-    });
-    innerMat.uniforms.uSeed.value = seed;
-
-    const outerMesh = new THREE.Mesh(outerFlameGeo, outerMat);
-    const innerMesh = new THREE.Mesh(innerFlameGeo, innerMat);
-    innerMesh.position.y = 0.04;
+    const flameMat = createFlameShaderMaterial(seed);
+    const flameMesh = new THREE.Mesh(flameGeo, flameMat);
+    flameMesh.scale.setScalar(flameScale);
+    flameMesh.renderOrder = 11;
 
     const haloMat = haloMatBase.clone();
     const haloMesh = new THREE.Mesh(haloGeo, haloMat);
-    haloMesh.position.y = 0.72;
-    haloMesh.scale.set(1.0, 1.25, 1.0);
+    haloMesh.position.y = 1.25 * flameScale;
+    haloMesh.scale.set(1.0, 1.22, 1.0);
+    haloMesh.renderOrder = 9;
 
-    flameAnchor.add(outerMesh);
-    flameAnchor.add(innerMesh);
+    flameAnchor.add(flameMesh);
     flameAnchor.add(haloMesh);
 
     group.add(cupEntry);
@@ -233,21 +245,22 @@ export function buildFlamesSystem(scene, candlesSystem) {
       oilAssembly,
       oilMesh,
       flameAnchor,
-      outerMat,
-      innerMat,
+      flameMesh,
+      flameMat,
       haloMat,
+      flameScale,
       seed,
-      defaultFlameWorldY,
-      worldPos: new THREE.Vector3(info.x, defaultFlameWorldY + 0.85, 0),
+      oilWickTipPos,
+      worldPos: oilWickTipPos.clone(),
       targetLit: false,
       igniteDelay: 0,
       currentLevel: 0,
     });
   }
 
-  // Budgeted flickering warm PointLights (1 for Shamash + 3 spanning the lit night candles/cups)
+  // Budgeted flickering warm PointLights (1 for Shamash + 3 spanning lit night candles/cups)
   const shamashLight = new THREE.PointLight('#ffaa42', 0, 32, 1.55);
-  shamashLight.position.set(entries[0].worldPos.x, entries[0].worldPos.y + 0.4, 0.8);
+  shamashLight.position.set(entries[0].worldPos.x, entries[0].worldPos.y + 0.6, 0.9);
   group.add(shamashLight);
 
   const rowLights = [0, 1, 2].map(() => {
@@ -260,14 +273,12 @@ export function buildFlamesSystem(scene, candlesSystem) {
   let selectedNight = 8;
 
   /**
-   * Computes which cups should be lit and applies authentic Hanukkah left-to-right
-   * staggered ignition order (Shamash first, then leftmost placed/active candle -> rightmost).
+   * Authentic Hanukkah lighting order: Shamash first (idx 0), then LEFT-TO-RIGHT (idx 1 -> 8).
    */
   function syncTargetStates({ stagger = false } = {}) {
     const usingCandles = candlesSystem && candlesSystem.hasAnyCandles();
     let orderStep = 0;
 
-    // Authentic Hanukkah lighting order: index 0 (Shamash), then left-to-right (index 1 -> 8)
     for (let idx = 0; idx < entries.length; idx++) {
       const e = entries[idx];
       let shouldLit = false;
@@ -321,15 +332,28 @@ export function buildFlamesSystem(scene, candlesSystem) {
 
     for (const e of entries) {
       const hasCandle = candlesSystem && candlesSystem.isCupPlaced(e.info.index);
-      // Hide floating oil pool & wick inside cups that hold a solid wax candle
       e.oilAssembly.visible = !hasCandle;
 
-      // Seat flame smoothly at either the oil wick or the elevated wax candle wick tip
-      const anchorY = candlesSystem
-        ? candlesSystem.getFlameAnchorY(e.info.index, e.defaultFlameWorldY)
-        : e.defaultFlameWorldY;
-      e.flameAnchor.position.y = anchorY;
-      e.worldPos.set(e.info.x, anchorY + 0.85, 0);
+      // Lock flame anchor DEAD-CENTER onto exact 3D (X, Y, Z) wick tip!
+      // Tuck base down by ~0.24 units (matching hanukkah-3d's `-0.0028 * scale`) so the
+      // little charred wick rod pierces straight into the translucent blue combustion base.
+      const usingCandleTip =
+        candlesSystem && candlesSystem.getCandleWickTipWorldPos(e.info.index, tmpWickPos);
+      if (usingCandleTip) {
+        e.flameAnchor.position.set(
+          tmpWickPos.x,
+          tmpWickPos.y - 0.22 * e.flameScale,
+          tmpWickPos.z
+        );
+        e.worldPos.set(tmpWickPos.x, tmpWickPos.y + 0.95, tmpWickPos.z);
+      } else {
+        e.flameAnchor.position.set(
+          e.oilWickTipPos.x,
+          e.oilWickTipPos.y - 0.18 * e.flameScale,
+          e.oilWickTipPos.z
+        );
+        e.worldPos.set(e.oilWickTipPos.x, e.oilWickTipPos.y + 0.85, e.oilWickTipPos.z);
+      }
 
       if (e.targetLit && e.igniteDelay > 0) {
         e.igniteDelay = Math.max(0, e.igniteDelay - dt);
@@ -342,7 +366,6 @@ export function buildFlamesSystem(scene, candlesSystem) {
       const visible = e.currentLevel > 0.008;
       e.flameAnchor.visible = visible;
 
-      // Feed lit level to wax candle crown glow & oil surface sheen
       e.oilMesh.material.emissiveIntensity = hasCandle ? 0 : e.currentLevel * 0.85;
       if (candlesSystem) {
         candlesSystem.setCupLitLevel(e.info.index, e.currentLevel);
@@ -350,20 +373,15 @@ export function buildFlamesSystem(scene, candlesSystem) {
 
       if (visible) {
         const flicker =
-          0.92 +
-          0.08 * Math.sin(elapsedSec * 9.3 + e.seed * 19.1) +
-          0.045 * Math.sin(elapsedSec * 16.7 + e.seed * 7.3);
+          1.0 +
+          0.055 * Math.sin(elapsedSec * 7.3 + e.seed * 5.1) +
+          0.035 * Math.sin(elapsedSec * 13.7 + e.seed * 9.3) +
+          0.025 * Math.cos(elapsedSec * 21.1 - e.seed);
         const level = e.currentLevel * flicker;
 
-        e.outerMat.uniforms.uTime.value = elapsedSec;
-        e.outerMat.uniforms.uIntensity.value = level;
-        e.innerMat.uniforms.uTime.value = elapsedSec;
-        e.innerMat.uniforms.uIntensity.value = level;
+        e.flameMat.uniforms.uTime.value = elapsedSec;
+        e.flameMat.uniforms.uIntensity.value = e.currentLevel;
         e.haloMat.uniforms.uIntensity.value = level;
-
-        const baseScale = hasCandle ? 0.96 : 1.0;
-        const scale = (0.35 + 0.65 * e.currentLevel) * baseScale;
-        e.flameAnchor.scale.set(scale, scale * (0.96 + 0.08 * flicker), scale);
 
         if (!e.info.isShamash) {
           activeRowPositions.push({ pos: e.worldPos, level });
@@ -372,24 +390,21 @@ export function buildFlamesSystem(scene, candlesSystem) {
       }
     }
 
-    // Update shamash point light at shamash flame world position
     const sEntry = entries[0];
     const sFlicker =
       1.0 +
-      0.11 * Math.sin(elapsedSec * 10.4 + 1.1) +
-      0.06 * Math.sin(elapsedSec * 18.2 + 2.7);
-    shamashLight.position.set(sEntry.worldPos.x, sEntry.worldPos.y + 0.4, 0.9);
+      0.10 * Math.sin(elapsedSec * 10.4 + 1.1) +
+      0.05 * Math.sin(elapsedSec * 18.2 + 2.7);
+    shamashLight.position.set(sEntry.worldPos.x, sEntry.worldPos.y + 0.4, sEntry.worldPos.z + 0.9);
     shamashLight.intensity = sEntry.currentLevel * 20.0 * sFlicker;
 
-    // Distribute the 3 row point lights across whichever night candles/cups are lit
     const nLit = activeRowPositions.length;
     if (nLit === 0) {
       for (const rl of rowLights) rl.intensity = 0;
     } else {
       const xMin = Math.min(...activeRowPositions.map((p) => p.pos.x));
       const xMax = Math.max(...activeRowPositions.map((p) => p.pos.x));
-      const avgY =
-        activeRowPositions.reduce((acc, p) => acc + p.pos.y, 0) / nLit + 0.45;
+      const avgY = activeRowPositions.reduce((acc, p) => acc + p.pos.y, 0) / nLit + 0.45;
       const avgLevel = totalRowLevel / Math.max(1, nLit);
       const baseStrength = (18.0 + nLit * 3.8) * avgLevel;
 
@@ -399,7 +414,7 @@ export function buildFlamesSystem(scene, candlesSystem) {
         const px = nLit === 1 ? xMin : THREE.MathUtils.lerp(xMin, xMax, frac);
         const f =
           1.0 +
-          0.12 * Math.sin(elapsedSec * (8.7 + i * 2.1) + i * 2.3) +
+          0.11 * Math.sin(elapsedSec * (8.7 + i * 2.1) + i * 2.3) +
           0.05 * Math.cos(elapsedSec * (15.5 + i * 3.2) + i);
         rl.position.set(px, avgY, 1.0);
         rl.intensity = (baseStrength / rowLights.length) * f;
