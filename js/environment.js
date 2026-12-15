@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { assetUrl } from './config.js?v=1';
+import { assetUrl } from './config.js?v=2';
 
 /**
  * Creates a rich custom studio + kitchen-room PMREM environment so aged silver

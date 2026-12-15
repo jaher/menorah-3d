@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DIMS, getCupPositions } from '../config.js?v=1';
+import { DIMS, getCupPositions } from '../config.js?v=2';
 
 const CUP_PROFILE_CURVE = new THREE.SplineCurve([
   new THREE.Vector2(DIMS.cupBaseRadius * 1.02, 0.0),
@@ -22,33 +22,34 @@ export function evalCupOuterRadius(t) {
 }
 
 /**
- * Builds a single high-resolution thick-walled hollow bell/tulip oil cup geometry
- * with vertex colors encoding:
- *  - Bright worn silver on the flared rolled rim
- *  - Subtle antique warm silver on the exterior
- *  - Deeply darkened brownish-black patina / oil soot inside the lower bowl (as in photos)
+ * Builds a single high-resolution thick-walled hollow bell/tulip oil cup geometry with:
+ *  - Material Group 0 (outer wall): real 3D vertex-displaced diamond-lattice ribs,
+ *    intersection beads, and lower Old City stone-wall relief + paired normal/patina/roughness maps
+ *  - Material Group 1 (rolled rim & deep hollow bowl): smooth worn bright silver lip fading
+ *    into deeply darkened brownish-black oil-burn patina toward the cup floor
  */
-export function createBellCupGeometry() {
+export function createBellCupGeometry(cupHeightField) {
   const H = DIMS.cupHeight;
   const wallThickness = 0.11;
-  const radialSegs = 80;
-  const outerSteps = 44;
+  const radialSegs = 112;
+  const outerSteps = 56;
   const rimSteps = 8;
   const innerSteps = 26;
+  const reliefDepth = 0.095; // ~1mm real physical 3D relief depth on cup wall
 
-  // Construct 2D profile points (radius, y, zone, tNorm) from bottom-center -> outer -> rim -> inner -> inner-floor
   const profile = [];
 
   // Bottom center cap
   profile.push({ r: 0.001, y: 0.0, zone: 'outer', t: 0.0 });
 
-  // Outer wall from bottom to rim
+  // Outer wall from bottom to rim (receives 3D vertex displacement!)
   for (let i = 0; i <= outerSteps; i++) {
     const t = i / outerSteps;
     const r = evalCupOuterRadius(t);
     const y = t * H;
     profile.push({ r, y, zone: 'outer', t });
   }
+  const outerEndRing = profile.length - 1;
 
   // Smooth rolled circular rim lip
   const rimOuterR = evalCupOuterRadius(1.0);
@@ -56,7 +57,7 @@ export function createBellCupGeometry() {
   const rimCenterR = (rimOuterR + rimInnerR) * 0.5;
   const rimRad = wallThickness * 0.52;
   for (let i = 1; i < rimSteps; i++) {
-    const ang = (i / rimSteps) * Math.PI; // 0 (outer) -> PI (inner)
+    const ang = (i / rimSteps) * Math.PI;
     const r = rimCenterR + Math.cos(ang) * rimRad;
     const y = H + Math.sin(ang) * (rimRad * 0.85);
     profile.push({ r, y, zone: 'rim', t: 1.0 });
@@ -65,7 +66,7 @@ export function createBellCupGeometry() {
   // Deep hollow inner bowl descending back down toward cup floor
   const innerBottomY = 0.36;
   for (let i = 0; i <= innerSteps; i++) {
-    const k = i / innerSteps; // 0 = top inner rim, 1 = bowl floor edge
+    const k = i / innerSteps;
     const t = 1.0 - k * (1.0 - innerBottomY / H);
     const outerR = evalCupOuterRadius(t);
     const r = Math.max(0.06, (outerR - wallThickness) * (1.0 - 0.12 * Math.pow(k, 3)));
@@ -87,45 +88,50 @@ export function createBellCupGeometry() {
     for (let is = 0; is <= radialSegs; is++) {
       const u = is / radialSegs;
       const theta = u * Math.PI * 2;
-      const x = Math.cos(theta) * p.r;
-      const z = Math.sin(theta) * p.r;
-      positions.push(x, p.y, z);
+
+      // Apply real 3D radial displacement to outer cup wall from the diamond-lattice + Old City heightmap
+      let r = p.r;
+      if (p.zone === 'outer' && cupHeightField && p.t > 0.05 && p.t < 0.90) {
+        const hVal = cupHeightField.sample(u, p.t, true);
+        r += hVal * reliefDepth;
+      }
+
+      positions.push(Math.cos(theta) * r, p.y, Math.sin(theta) * r);
       uvs.push(u, p.t);
 
-      // Authentic aged-silver shading & darkened oil-cup interior patina
       let cr, cg, cb;
       if (p.zone === 'rim') {
-        // Bright worn silver rim highlights
-        cr = 1.08;
-        cg = 1.05;
-        cb = 0.99;
+        cr = 1.10;
+        cg = 1.07;
+        cb = 1.00;
       } else if (p.zone === 'inner') {
-        // Darkened soot/oil patina inside cup (matches dark bowls in menorah-front.jpg & menorah-front-left.jpg)
-        const depthFade = Math.pow(p.t, 1.65); // 0 at dark floor -> 1 near bright inner rim
-        cr = 0.16 + 0.84 * depthFade;
-        cg = 0.14 + 0.82 * depthFade;
-        cb = 0.12 + 0.78 * depthFade;
+        // Darkened brownish-black tarnish & oil soot inside lower cup bowl (as in reference photos)
+        const depthFade = Math.pow(p.t, 1.75);
+        cr = 0.13 + 0.87 * depthFade;
+        cg = 0.11 + 0.84 * depthFade;
+        cb = 0.09 + 0.79 * depthFade;
       } else {
-        // Outer wall: subtle darkening near base collar, brighter toward flared rim
-        const bright = 0.84 + 0.18 * Math.pow(p.t, 1.2);
-        cr = bright;
-        cg = bright * 0.985;
-        cb = bright * 0.95;
+        cr = 1.0;
+        cg = 1.0;
+        cb = 1.0;
       }
       colors.push(cr, cg, cb);
     }
   }
 
   const stride = radialSegs + 1;
+  let outerIndexCount = 0;
   for (let ir = 0; ir < numRings - 1; ir++) {
     for (let is = 0; is < radialSegs; is++) {
       const a = ir * stride + is;
       const b = a + 1;
       const c = a + stride;
       const d = c + 1;
-      // Winding order so normals point outward on outer wall and inward into bowl on inner wall
       indices.push(a, c, d);
       indices.push(a, d, b);
+    }
+    if (ir === outerEndRing - 1) {
+      outerIndexCount = indices.length;
     }
   }
 
@@ -134,6 +140,9 @@ export function createBellCupGeometry() {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.setIndex(indices);
+  geo.clearGroups();
+  geo.addGroup(0, outerIndexCount, 0); // Outer relieved cup wall
+  geo.addGroup(outerIndexCount, indices.length - outerIndexCount, 1); // Smooth rolled rim + darkened inner bowl
   geo.computeVertexNormals();
   return geo;
 }
@@ -143,7 +152,7 @@ export function createBellCupGeometry() {
  * (clearly visible on the left cup in menorah-front.jpg and foreground cup in menorah-end.jpg).
  */
 function createShamashFlutedStem(materials) {
-  const stemH = DIMS.shamashStemHeight; // 1.04
+  const stemH = DIMS.shamashStemHeight;
   const radialSegs = 84;
   const heightSegs = 24;
   const numFlutes = 14;
@@ -154,10 +163,9 @@ function createShamashFlutedStem(materials) {
   const indices = [];
 
   for (let ih = 0; ih <= heightSegs; ih++) {
-    const v = ih / heightSegs; // 0 = base on top deck, 1 = neck meeting shamash cup
+    const v = ih / heightSegs;
     const y = v * (stemH + 0.08);
 
-    // Flared base flange -> concave fluted waist -> narrow collar ring under cup
     let baseR;
     if (v < 0.16) {
       const k = v / 0.16;
@@ -170,7 +178,6 @@ function createShamashFlutedStem(materials) {
       baseR = 0.60 + 0.08 * Math.sin(k * Math.PI);
     }
 
-    // Flute amplitude strong along the middle fluted shaft, fading cleanly into the base & neck rings
     const fluteEnv = Math.sin(Math.min(1, Math.max(0, (v - 0.08) / 0.78)) * Math.PI);
 
     for (let is = 0; is <= radialSegs; is++) {
@@ -182,8 +189,7 @@ function createShamashFlutedStem(materials) {
       positions.push(Math.cos(theta) * r, y, Math.sin(theta) * r);
       uvs.push(u * 2, v);
 
-      // Patina darkening inside the concave flute valleys, bright highlights on flute ridges
-      const ridgeShade = 0.78 + 0.24 * (fluteWave * 0.5 + 0.5) * fluteEnv + 0.12 * (1 - fluteEnv);
+      const ridgeShade = 0.76 + 0.26 * (fluteWave * 0.5 + 0.5) * fluteEnv + 0.12 * (1 - fluteEnv);
       colors.push(ridgeShade, ridgeShade * 0.98, ridgeShade * 0.94);
     }
   }
@@ -222,10 +228,10 @@ export function buildCupsGroup(materials) {
   const group = new THREE.Group();
   group.name = 'MenorahCups';
 
-  const cupGeo = createBellCupGeometry();
+  const cupGeo = createBellCupGeometry(materials.heightFields?.cup);
+  const cupMaterials = [materials.cupOuterRelief, materials.cupInnerDark];
   const cupMeta = getCupPositions();
 
-  // Subtle decorative base collar ring under each of the 8 regular cups
   const collarGeo = new THREE.TorusGeometry(DIMS.cupBaseRadius * 1.02, 0.075, 10, 32);
   collarGeo.rotateX(Math.PI / 2);
 
@@ -245,9 +251,8 @@ export function buildCupsGroup(materials) {
       cupHolder.add(collar);
     }
 
-    const cupMesh = new THREE.Mesh(cupGeo, materials.cupSilver);
+    const cupMesh = new THREE.Mesh(cupGeo, cupMaterials);
     cupMesh.position.set(info.x, info.baseY, 0);
-    // Slight deterministic rotational variation per cup so hand-cast seam/relief feels organic
     cupMesh.rotation.y = info.index * 0.42;
     cupMesh.castShadow = true;
     cupMesh.receiveShadow = true;

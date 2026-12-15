@@ -1,71 +1,68 @@
 import * as THREE from 'three';
-import { DIMS } from '../config.js?v=1';
+import { DIMS } from '../config.js?v=2';
 
 /**
- * Evaluates a point and outward unit normal on a stadium (rounded-end rectangle)
- * perimeter parameterized smoothly by arc-length fraction s in [0, 1).
- * Layout along perimeter:
- *   0: Front straight wall (z = +r, x from -halfStraight to +halfStraight)
- *   1: Right semicircular end (center x = +halfStraight, angle from +PI/2 to -PI/2)
- *   2: Back straight wall (z = -r, x from +halfStraight to -halfStraight)
- *   3: Left semicircular end (center x = -halfStraight, angle from -PI/2 to -3*PI/2)
+ * Evaluates a point and outward unit normal on one half-shell of the stadium perimeter,
+ * running smoothly from seam to seam (s in [0, 1]):
+ *  - isFront = true:  left end seam (-X, 0) -> front-left curve -> front straight -> front-right curve -> right end seam (+X, 0)
+ *  - isFront = false: right end seam (+X, 0) -> back-right curve -> back straight -> back-left curve -> left end seam (-X, 0)
+ * Viewed straight-on from either front (+Z) or back (-Z), u runs 0 -> 1 LEFT-TO-RIGHT,
+ * matching the cast two-half-shell construction seen in reference/menorah-front.jpg,
+ * menorah-front-left.jpg, and menorah-end.jpg!
+ */
+export function sampleHalfStadium(u, halfStraight, radius, isFront) {
+  const quarterArc = (Math.PI * 0.5) * radius;
+  const straight = 2 * halfStraight;
+  const total = straight + 2 * quarterArc;
+  const d = Math.max(0, Math.min(1, u)) * total;
+
+  let x, z, nx, nz;
+  if (d < quarterArc) {
+    const t = d / quarterArc;
+    // Left end seam (angle PI) -> front-left tangent (angle PI/2)
+    const ang = Math.PI - t * (Math.PI * 0.5);
+    x = -halfStraight + Math.cos(ang) * radius;
+    z = Math.sin(ang) * radius;
+    nx = Math.cos(ang);
+    nz = Math.sin(ang);
+  } else if (d < quarterArc + straight) {
+    const t = (d - quarterArc) / straight;
+    x = -halfStraight + t * straight;
+    z = radius;
+    nx = 0;
+    nz = 1;
+  } else {
+    const t = (d - quarterArc - straight) / quarterArc;
+    // Front-right tangent (angle PI/2) -> right end seam (angle 0)
+    const ang = Math.PI * 0.5 - t * (Math.PI * 0.5);
+    x = halfStraight + Math.cos(ang) * radius;
+    z = Math.sin(ang) * radius;
+    nx = Math.cos(ang);
+    nz = Math.sin(ang);
+  }
+
+  if (!isFront) {
+    // 180-degree rotation around Y gives exact identical cast half-shell on the back face
+    return { x: -x, z: -z, nx: -nx, nz: -nz };
+  }
+  return { x, z, nx, nz };
+}
+
+/**
+ * Full stadium perimeter sampler for the continuous top lip and deck bead line.
  */
 export function sampleStadiumPerimeter(s, halfStraight, radius) {
-  const straight = 2 * halfStraight;
-  const arc = Math.PI * radius;
-  const total = 2 * straight + 2 * arc;
-  const d = (((s % 1) + 1) % 1) * total;
-
-  if (d < straight) {
-    const t = d / straight;
-    return {
-      x: -halfStraight + t * straight,
-      z: radius,
-      nx: 0,
-      nz: 1,
-      region: 'front',
-      regionT: t,
-    };
+  const wrapped = ((s % 1) + 1) % 1;
+  if (wrapped < 0.5) {
+    return sampleHalfStadium(wrapped * 2, halfStraight, radius, true);
   }
-  if (d < straight + arc) {
-    const t = (d - straight) / arc;
-    const ang = Math.PI / 2 - t * Math.PI;
-    return {
-      x: halfStraight + Math.cos(ang) * radius,
-      z: Math.sin(ang) * radius,
-      nx: Math.cos(ang),
-      nz: Math.sin(ang),
-      region: 'rightEnd',
-      regionT: t,
-    };
-  }
-  if (d < 2 * straight + arc) {
-    const t = (d - straight - arc) / straight;
-    return {
-      x: halfStraight - t * straight,
-      z: -radius,
-      nx: 0,
-      nz: -1,
-      region: 'back',
-      regionT: t,
-    };
-  }
-  const t = (d - 2 * straight - arc) / arc;
-  const ang = -Math.PI / 2 - t * Math.PI;
-  return {
-    x: -halfStraight + Math.cos(ang) * radius,
-    z: Math.sin(ang) * radius,
-    nx: Math.cos(ang),
-    nz: Math.sin(ang),
-    region: 'leftEnd',
-    regionT: t,
-  };
+  return sampleHalfStadium((wrapped - 0.5) * 2, halfStraight, radius, false);
 }
 
 /**
  * Creates a closed 2D THREE.Shape in the XZ plane for a stadium (rounded ends).
  */
-function createStadiumShape(halfStraight, radius, curveSegs = 32) {
+function createStadiumShape(halfStraight, radius) {
   const shape = new THREE.Shape();
   shape.moveTo(-halfStraight, radius);
   shape.lineTo(halfStraight, radius);
@@ -77,31 +74,17 @@ function createStadiumShape(halfStraight, radius, curveSegs = 32) {
 }
 
 /**
- * Builds the long, low, tapered stadium trough base with:
- *  - Subtle trapezoidal outward flare from top to bottom (matching menorah-end.jpg)
- *  - Bottom rolled bead/skirt rim and top rolled lip
- *  - Recessed flat stadium top deck plate with perimeter groove
- *  - Subtle vertical casting seam rib down the center of each semicircular end
- *  - High-density perimeter mesh ready for 3D bas-relief vertex displacement
+ * Builds one high-density cast half-shell wall with REAL 3D vertex displacement
+ * driven by the Jerusalem Old City bas-relief heightfield + vertical end casting seam.
  */
-export function buildBaseGroup(materials) {
-  const group = new THREE.Group();
-  group.name = 'MenorahBase';
+function buildDisplacedHalfShell(isFront, heightField, material) {
+  const { baseBottomY, baseHeight, halfStraight, halfDepthTop, halfDepthBot } = DIMS;
 
-  const {
-    baseBottomY,
-    baseHeight,
-    baseTopY,
-    lipHeight,
-    halfStraight,
-    halfDepthTop,
-    halfDepthBot,
-  } = DIMS;
-
-  // Build high-density perimeter trough wall mesh
-  // Segments around perimeter: enough for crisp curved ends & future 3D Jerusalem bas-relief
-  const segU = 320;
-  const segV = 44;
+  // High-resolution wall grid: ~0.95mm horizontal spacing x ~0.5mm vertical spacing
+  // Gives crisp 3D physical relief in raking light & grazing angles while staying lightweight (~22k verts)
+  const segU = 340;
+  const segV = 64;
+  const reliefDepth = 0.24; // ~2.4mm physical raised relief thickness
 
   const positions = [];
   const uvs = [];
@@ -111,9 +94,7 @@ export function buildBaseGroup(materials) {
     const v = iv / segV; // 0 = bottom edge, 1 = top lip
     const y = baseBottomY + v * baseHeight;
 
-    // Cross-section profile matching menorah-end.jpg:
-    // Gentle outward flare toward bottom, slight beaded flare right at bottom edge (v < 0.08)
-    // and slight inward step / lip at top (v > 0.93)
+    // Cross-section profile matching menorah-end.jpg
     const taper = Math.pow(1 - v, 1.15);
     let r = halfDepthTop + (halfDepthBot - halfDepthTop) * taper;
     let hs = halfStraight + (halfDepthBot - halfDepthTop) * 0.28 * taper;
@@ -121,37 +102,43 @@ export function buildBaseGroup(materials) {
     // Bottom rolled skirt bead
     if (v < 0.08) {
       const bt = v / 0.08;
-      r += Math.sin(bt * Math.PI) * 0.095;
+      r += Math.sin(bt * Math.PI) * 0.09;
       hs += Math.sin(bt * Math.PI) * 0.04;
     }
-    // Top rolled rim shoulder bead
+    // Top rolled shoulder bead
     if (v > 0.92) {
       const tt = (v - 0.92) / 0.08;
-      r += Math.sin(tt * Math.PI) * 0.065;
+      r += Math.sin(tt * Math.PI) * 0.06;
       hs += Math.sin(tt * Math.PI) * 0.03;
     }
 
-    for (let iu = 0; iu <= segU; iu++) {
-      const s = iu / segU;
-      const pt = sampleStadiumPerimeter(s, hs, r);
+    // Smooth vertical fade of relief near very bottom skirt and top rolled lip
+    const vFade =
+      THREE.MathUtils.smoothstep(v, 0.03, 0.08) *
+      (1.0 - THREE.MathUtils.smoothstep(v, 0.91, 0.96));
 
-      // Subtle vertical casting seam rib right at the center of each semicircular end (menorah-end.jpg)
-      let seamOffset = 0;
-      if (pt.region === 'rightEnd' || pt.region === 'leftEnd') {
-        const distFromMid = Math.abs(pt.regionT - 0.5);
-        if (distFromMid < 0.09) {
-          // Flat central vertical panel with twin thin bead ridges like cast half-shell join
-          const uSeam = distFromMid / 0.09;
-          seamOffset = uSeam > 0.72 ? 0.035 : -0.025;
-        }
+    for (let iu = 0; iu <= segU; iu++) {
+      const u = iu / segU;
+      const pt = sampleHalfStadium(u, hs, r, isFront);
+
+      // Taper relief cleanly right before the vertical casting seam on each semicircular end
+      const seamDist = Math.min(u, 1 - u);
+      const seamFade = THREE.MathUtils.smoothstep(seamDist, 0.012, 0.038);
+
+      // Crisp vertical casting join panel right at the semicircular end center (menorah-end.jpg)
+      let seamMold = 0;
+      if (seamDist < 0.016) {
+        seamMold = seamDist > 0.011 ? 0.038 : -0.022;
       }
 
-      const px = pt.x + pt.nx * seamOffset;
-      const pz = pt.z + pt.nz * seamOffset;
-      positions.push(px, y, pz);
+      // Sample real Jerusalem Old City relief heightmap for physical 3D displacement
+      // Remap u slightly inside [0.02, 0.98] -> [0, 1] so panorama stops cleanly before end seam
+      const reliefU = THREE.MathUtils.clamp((u - 0.02) / 0.96, 0, 1);
+      const hVal = heightField ? heightField.sample(reliefU, v, false) : 0;
+      const disp = hVal * reliefDepth * vFade * seamFade + seamMold;
 
-      // Map U cleanly so front & back reliefs map 0..1 across each face
-      uvs.push(s, v);
+      positions.push(pt.x + pt.nx * disp, y, pt.z + pt.nz * disp);
+      uvs.push(reliefU, v);
     }
   }
 
@@ -162,22 +149,50 @@ export function buildBaseGroup(materials) {
       const b = a + 1;
       const c = a + rowStride;
       const d = c + 1;
+      // Front half runs left->right (+X) on +Z; normals point outward (+Z / radial)
       indices.push(a, b, d);
       indices.push(a, d, c);
     }
   }
 
-  const wallGeo = new THREE.BufferGeometry();
-  wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  wallGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  wallGeo.setIndex(indices);
-  wallGeo.computeVertexNormals();
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
 
-  const wallMesh = new THREE.Mesh(wallGeo, materials.agedSilver);
-  wallMesh.name = 'BaseTroughWall';
-  wallMesh.castShadow = true;
-  wallMesh.receiveShadow = true;
-  group.add(wallMesh);
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.name = isFront ? 'BaseFrontReliefShell' : 'BaseBackReliefShell';
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/**
+ * Builds the long, low, tapered stadium trough base with:
+ *  - Real 3D displaced Jerusalem Old City bas-relief on front (with maker's mark) & back faces
+ *  - Rounded semicircular ends with vertical cast half-shell seam
+ *  - Thin raised top perimeter lip + recessed flat top deck + underside plate
+ */
+export function buildBaseGroup(materials) {
+  const group = new THREE.Group();
+  group.name = 'MenorahBase';
+
+  const { baseBottomY, baseTopY, lipHeight, halfStraight, halfDepthTop, halfDepthBot } = DIMS;
+
+  // Front & back cast half-shells with real 3D displaced Jerusalem bas-relief
+  const frontShell = buildDisplacedHalfShell(
+    true,
+    materials.heightFields?.jerusalemFront,
+    materials.baseFrontRelief
+  );
+  const backShell = buildDisplacedHalfShell(
+    false,
+    materials.heightFields?.jerusalemBack,
+    materials.baseBackRelief
+  );
+  group.add(frontShell);
+  group.add(backShell);
 
   // Thin raised top perimeter lip (brighter worn silver rim catching specular highlights)
   const lipSegU = 180;

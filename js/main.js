@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { CAMERA_DEFAULT } from './config.js?v=1';
-import { createMenorahMaterials } from './materials.js?v=1';
-import { setupEnvironment } from './environment.js?v=1';
-import { buildBaseGroup } from './geometry/base.js?v=1';
-import { buildFeetGroup } from './geometry/feet.js?v=1';
-import { buildCupsGroup } from './geometry/cups.js?v=1';
+import { getResponsiveDefaultCamera } from './config.js?v=2';
+import { createMenorahMaterials } from './materials.js?v=2';
+import { setupEnvironment } from './environment.js?v=2';
+import { buildBaseGroup } from './geometry/base.js?v=2';
+import { buildFeetGroup } from './geometry/feet.js?v=2';
+import { buildCupsGroup } from './geometry/cups.js?v=2';
 
 const canvasContainer = document.getElementById('viewport');
 const loaderEl = document.getElementById('loader');
@@ -20,7 +20,7 @@ function setProgress(pct, label) {
 }
 
 async function init() {
-  setProgress(0.15, 'Initializing 3D renderer…');
+  setProgress(0.12, 'Initializing 3D renderer…');
 
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
@@ -30,7 +30,7 @@ async function init() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -38,16 +38,17 @@ async function init() {
 
   const scene = new THREE.Scene();
 
+  const initialCam = getResponsiveDefaultCamera(window.innerWidth, window.innerHeight);
   const camera = new THREE.PerspectiveCamera(
-    36,
+    34,
     window.innerWidth / window.innerHeight,
     0.2,
     220
   );
-  camera.position.set(...CAMERA_DEFAULT.position);
+  camera.position.set(...initialCam.position);
 
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(...CAMERA_DEFAULT.target);
+  controls.target.set(...initialCam.target);
   controls.enableDamping = true;
   controls.dampingFactor = 0.065;
   controls.enablePan = true;
@@ -55,15 +56,13 @@ async function init() {
   controls.rotateSpeed = 0.78;
   controls.zoomSpeed = 0.9;
   controls.minDistance = 7.5;
-  controls.maxDistance = 54;
-  // Keep camera above the polished granite countertop
+  controls.maxDistance = 64;
   controls.maxPolarAngle = Math.PI * 0.485;
   controls.minPolarAngle = 0.08;
   controls.autoRotate = true;
   controls.autoRotateSpeed = 0.65;
   controls.update();
 
-  // Pause auto-rotate immediately on any user interaction
   let resetAnim = null;
   function updateAutoRotateUI() {
     if (!btnAutoRotate) return;
@@ -88,10 +87,11 @@ async function init() {
   }
 
   function resetView(immediate = false) {
+    const view = getResponsiveDefaultCamera(window.innerWidth, window.innerHeight);
     if (immediate) {
       resetAnim = null;
-      camera.position.set(...CAMERA_DEFAULT.position);
-      controls.target.set(...CAMERA_DEFAULT.target);
+      camera.position.set(...view.position);
+      controls.target.set(...view.target);
       controls.update();
       return;
     }
@@ -99,9 +99,9 @@ async function init() {
       startTime: performance.now(),
       duration: 700,
       fromPos: camera.position.clone(),
-      toPos: new THREE.Vector3(...CAMERA_DEFAULT.position),
+      toPos: new THREE.Vector3(...view.position),
       fromTarget: controls.target.clone(),
-      toTarget: new THREE.Vector3(...CAMERA_DEFAULT.target),
+      toTarget: new THREE.Vector3(...view.target),
     };
   }
 
@@ -109,16 +109,18 @@ async function init() {
     btnReset.addEventListener('click', () => resetView(false));
   }
 
-  // Load environment & granite countertop
-  setProgress(0.35, 'Loading granite countertop & lighting…');
+  // Load environment & relief PBR textures in parallel
+  setProgress(0.32, 'Loading granite countertop & relief maps…');
   const textureLoader = new THREE.TextureLoader();
-  const env = await setupEnvironment(scene, renderer, textureLoader, (p) =>
-    setProgress(p, 'Preparing reflections…')
-  );
+  const [env, materials] = await Promise.all([
+    setupEnvironment(scene, renderer, textureLoader, (p) =>
+      setProgress(0.32 + p * 0.3, 'Preparing reflections…')
+    ),
+    createMenorahMaterials(renderer, textureLoader),
+  ]);
 
-  // Build Menorah 3D geometry
-  setProgress(0.75, 'Sculpting silver menorah geometry…');
-  const materials = createMenorahMaterials();
+  // Build Menorah 3D geometry with real displaced Jerusalem & cup reliefs
+  setProgress(0.76, 'Sculpting Jerusalem Old City bas-relief…');
   const menorahGroup = new THREE.Group();
   menorahGroup.name = 'HanukkahMenorah';
 
@@ -131,15 +133,13 @@ async function init() {
   menorahGroup.add(cupsGroup);
   scene.add(menorahGroup);
 
-  // Responsive camera adjustment for narrow portrait screens (phones)
   function fitCameraToAspect() {
     const w = window.innerWidth;
     const h = window.innerHeight;
     camera.aspect = w / h;
-    // Adapt FOV on narrow portrait viewports so all 9 cups stay framed cleanly
     if (w < h) {
       const portraitRatio = h / Math.max(1, w);
-      camera.fov = Math.min(68, 34 * Math.pow(portraitRatio, 0.72));
+      camera.fov = Math.min(62, 34 * Math.pow(portraitRatio, 0.52));
     } else {
       camera.fov = 34;
     }
@@ -149,7 +149,6 @@ async function init() {
   fitCameraToAspect();
   window.addEventListener('resize', fitCameraToAspect);
 
-  // Render loop
   function animate(now) {
     requestAnimationFrame(animate);
 
@@ -165,7 +164,6 @@ async function init() {
     renderer.render(scene, camera);
   }
 
-  // Render initial frame, then dismiss loader
   setProgress(1.0, 'Ready');
   renderer.render(scene, camera);
   requestAnimationFrame(animate);
@@ -175,7 +173,6 @@ async function init() {
     loaderEl.setAttribute('aria-hidden', 'true');
   }
 
-  // Expose lightweight API for automated visual verification
   window.__MENORAH_APP__ = {
     ready: true,
     scene,
