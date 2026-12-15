@@ -1,16 +1,21 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { getResponsiveDefaultCamera } from './config.js?v=2';
-import { createMenorahMaterials } from './materials.js?v=2';
-import { setupEnvironment } from './environment.js?v=2';
-import { buildBaseGroup } from './geometry/base.js?v=2';
-import { buildFeetGroup } from './geometry/feet.js?v=2';
-import { buildCupsGroup } from './geometry/cups.js?v=2';
+import { getResponsiveDefaultCamera } from './config.js?v=3';
+import { createMenorahMaterials } from './materials.js?v=3';
+import { setupEnvironment } from './environment.js?v=3';
+import { buildBaseGroup } from './geometry/base.js?v=3';
+import { buildFeetGroup } from './geometry/feet.js?v=3';
+import { buildCupsGroup } from './geometry/cups.js?v=3';
+import { buildFlamesSystem } from './flames.js?v=3';
 
 const canvasContainer = document.getElementById('viewport');
 const loaderEl = document.getElementById('loader');
 const loaderBar = document.getElementById('loader-bar');
 const loaderText = document.getElementById('loader-text');
+const btnFlames = document.getElementById('btn-flames');
+const btnFlamesLabel = document.getElementById('btn-flames-label');
+const nightButtons = Array.from(document.querySelectorAll('.night-btn'));
+const nightGroupEl = document.getElementById('night-selector');
 const btnAutoRotate = document.getElementById('btn-autorotate');
 const btnReset = document.getElementById('btn-reset');
 
@@ -56,7 +61,7 @@ async function init() {
   controls.rotateSpeed = 0.78;
   controls.zoomSpeed = 0.9;
   controls.minDistance = 7.5;
-  controls.maxDistance = 64;
+  controls.maxDistance = 72;
   controls.maxPolarAngle = Math.PI * 0.485;
   controls.minPolarAngle = 0.08;
   controls.autoRotate = true;
@@ -133,6 +138,59 @@ async function init() {
   menorahGroup.add(cupsGroup);
   scene.add(menorahGroup);
 
+  // Build interactive oil pools, wicks & flickering flames (shamash + nights 1-8)
+  setProgress(0.90, 'Preparing oil wicks & candlelight…');
+  const flames = buildFlamesSystem(scene);
+
+  function syncFlamesUI() {
+    const st = flames.getState();
+    if (btnFlames) {
+      btnFlames.setAttribute('aria-pressed', String(st.isLit));
+      btnFlames.classList.toggle('is-lit', st.isLit);
+    }
+    if (btnFlamesLabel) {
+      btnFlamesLabel.textContent = st.isLit ? 'Extinguish' : 'Light Flames';
+    }
+    if (nightGroupEl) {
+      nightGroupEl.classList.toggle('is-lit', st.isLit);
+    }
+    for (const b of nightButtons) {
+      const n = Number(b.dataset.night);
+      const isSelected = n === st.night;
+      b.classList.toggle('is-selected', isSelected);
+      b.classList.toggle('is-active-night', st.isLit && n <= st.night);
+      b.setAttribute('aria-pressed', String(isSelected));
+    }
+  }
+
+  if (btnFlames) {
+    btnFlames.addEventListener('click', () => {
+      const st = flames.getState();
+      flames.setLit(!st.isLit);
+      syncFlamesUI();
+    });
+  }
+
+  for (const b of nightButtons) {
+    b.addEventListener('click', () => {
+      flames.setNight(Number(b.dataset.night));
+      flames.setLit(true);
+      syncFlamesUI();
+    });
+  }
+  syncFlamesUI();
+
+  // Room lighting presets for smooth transition between daylight & warm Hanukkah evening
+  const dayBg = new THREE.Color('#dad6ce');
+  const nightBg = new THREE.Color('#27211d');
+  const currentBg = dayBg.clone();
+  const baseLightIntensities = {
+    hemi: env.lights.hemiLight.intensity,
+    key: env.lights.keyLight.intensity,
+    fill: env.lights.fillLight.intensity,
+    back: env.lights.backLight.intensity,
+  };
+
   function fitCameraToAspect() {
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -149,8 +207,13 @@ async function init() {
   fitCameraToAspect();
   window.addEventListener('resize', fitCameraToAspect);
 
+  const clock = new THREE.Clock();
+  let ambianceMix = 0;
+
   function animate(now) {
     requestAnimationFrame(animate);
+    const dt = Math.min(0.05, clock.getDelta());
+    const elapsed = clock.elapsedTime;
 
     if (resetAnim) {
       const t = Math.min(1, (now - resetAnim.startTime) / resetAnim.duration);
@@ -159,6 +222,21 @@ async function init() {
       controls.target.lerpVectors(resetAnim.fromTarget, resetAnim.toTarget, ease);
       if (t >= 1) resetAnim = null;
     }
+
+    // Update flickering flames & smoothly shift room lighting toward cozy warm dusk when lit
+    const targetAmbiance = flames.update(elapsed, dt);
+    ambianceMix += (targetAmbiance - ambianceMix) * Math.min(1, dt * 4.2);
+
+    currentBg.lerpColors(dayBg, nightBg, ambianceMix);
+    scene.background.copy(currentBg);
+    if (scene.fog) scene.fog.color.copy(currentBg);
+
+    env.lights.hemiLight.intensity = THREE.MathUtils.lerp(baseLightIntensities.hemi, 0.24, ambianceMix);
+    env.lights.keyLight.intensity = THREE.MathUtils.lerp(baseLightIntensities.key, 0.42, ambianceMix);
+    env.lights.fillLight.intensity = THREE.MathUtils.lerp(baseLightIntensities.fill, 0.20, ambianceMix);
+    env.lights.backLight.intensity = THREE.MathUtils.lerp(baseLightIntensities.back, 0.36, ambianceMix);
+    scene.environmentIntensity = THREE.MathUtils.lerp(1.0, 0.42, ambianceMix);
+    renderer.toneMappingExposure = THREE.MathUtils.lerp(1.05, 1.14, ambianceMix);
 
     controls.update();
     renderer.render(scene, camera);
@@ -180,7 +258,9 @@ async function init() {
     controls,
     menorahGroup,
     env,
+    flames,
     resetView,
+    getFlameState: () => flames.getState(),
     setCameraView(pos, target) {
       controls.autoRotate = false;
       updateAutoRotateUI();

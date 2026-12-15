@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DIMS } from '../config.js?v=2';
+import { DIMS } from '../config.js?v=3';
 
 /**
  * Evaluates a point and outward unit normal on one half-shell of the stadium perimeter,

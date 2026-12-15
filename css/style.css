@@ -1,13 +1,15 @@
 :root {
-  --bg-panel: rgba(24, 20, 17, 0.74);
-  --bg-panel-hover: rgba(42, 35, 29, 0.88);
+  --bg-panel: rgba(24, 20, 17, 0.78);
+  --bg-panel-hover: rgba(44, 36, 30, 0.92);
   --border-subtle: rgba(226, 214, 194, 0.22);
-  --border-active: rgba(235, 198, 128, 0.65);
+  --border-active: rgba(240, 194, 114, 0.72);
   --text-primary: #f4eee4;
   --text-muted: #c9bfb0;
-  --accent-gold: #e6b86a;
-  --accent-glow: rgba(230, 184, 106, 0.22);
-  --shadow-soft: 0 10px 30px rgba(10, 7, 5, 0.32);
+  --accent-gold: #e8b863;
+  --accent-flame: #ff9c38;
+  --accent-glow: rgba(232, 184, 99, 0.22);
+  --flame-glow: rgba(255, 152, 46, 0.28);
+  --shadow-soft: 0 10px 30px rgba(10, 7, 5, 0.34);
 }
 
 *,
@@ -147,18 +149,31 @@ body {
   transform: translateX(-50%);
   z-index: 10;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  max-width: calc(100vw - 24px);
-  padding: 8px 10px;
+  max-width: calc(100vw - 20px);
+  padding: 8px 11px;
   border-radius: 16px;
   background: var(--bg-panel);
   border: 1px solid var(--border-subtle);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-shadow: var(--shadow-soft);
+}
+
+.dock-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.dock-divider {
+  width: 1px;
+  height: 22px;
+  background: var(--border-subtle);
+  margin: 0 2px;
 }
 
 .btn {
@@ -169,7 +184,7 @@ body {
   font-size: 0.84rem;
   font-weight: 500;
   line-height: 1;
-  padding: 9px 14px;
+  padding: 9px 13px;
   border-radius: 10px;
   cursor: pointer;
   display: inline-flex;
@@ -184,7 +199,8 @@ body {
   border-color: rgba(226, 214, 194, 0.42);
 }
 
-.btn:focus-visible {
+.btn:focus-visible,
+.night-btn:focus-visible {
   outline: 2px solid var(--accent-gold);
   outline-offset: 2px;
 }
@@ -193,6 +209,76 @@ body {
   background: var(--accent-glow);
   border-color: var(--border-active);
   color: #fff5df;
+}
+
+.btn-flame.is-lit {
+  background: var(--flame-glow);
+  border-color: rgba(255, 178, 76, 0.85);
+  color: #fff5dc;
+  box-shadow: 0 0 18px rgba(255, 148, 36, 0.28);
+}
+
+.btn-flame.is-lit .flame-icon {
+  color: #ffbe52;
+}
+
+/* Night 1-8 selector */
+.night-selector {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(226, 214, 194, 0.15);
+}
+
+.night-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  padding: 0 5px 0 4px;
+  user-select: none;
+}
+
+.night-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 7px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.night-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+}
+
+.night-btn.is-active-night {
+  background: rgba(255, 165, 58, 0.18);
+  color: #ffdf9e;
+}
+
+.night-btn.is-selected {
+  border-color: var(--border-active);
+  color: #fff7e4;
+}
+
+.night-selector.is-lit .night-btn.is-selected {
+  background: rgba(255, 152, 46, 0.38);
+  border-color: rgba(255, 196, 102, 0.9);
+  color: #ffffff;
 }
 
 .hud-hint {
@@ -211,7 +297,7 @@ body {
   pointer-events: none;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 780px) {
   .hud-header {
     top: 10px;
     left: 10px;
@@ -231,14 +317,44 @@ body {
   }
 
   .hud-dock {
-    width: calc(100vw - 20px);
+    width: calc(100vw - 16px);
     bottom: max(10px, env(safe-area-inset-bottom));
-    padding: 7px 8px;
+    padding: 8px 8px;
+    gap: 7px;
+    flex-direction: column;
+  }
+
+  .dock-divider {
+    display: none;
+  }
+
+  .dock-row {
+    width: 100%;
+    justify-content: center;
     gap: 6px;
   }
 
   .btn {
-    padding: 9px 11px;
+    padding: 9px 10px;
+    font-size: 0.78rem;
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .night-selector {
+    width: 100%;
+    justify-content: space-between;
+    padding: 4px 6px;
+  }
+
+  .night-label {
+    font-size: 0.68rem;
+    padding: 0 3px 0 2px;
+  }
+
+  .night-btn {
+    width: 28px;
+    height: 28px;
     font-size: 0.8rem;
   }
 }

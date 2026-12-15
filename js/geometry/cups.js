@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DIMS, getCupPositions } from '../config.js?v=2';
+import { DIMS, getCupPositions } from '../config.js?v=3';
 
 const CUP_PROFILE_CURVE = new THREE.SplineCurve([
   new THREE.Vector2(DIMS.cupBaseRadius * 1.02, 0.0),

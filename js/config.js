@@ -1,4 +1,4 @@
-export const ASSET_VERSION = '2';
+export const ASSET_VERSION = '3';
 
 export function assetUrl(path) {
   return `${path}?v=${ASSET_VERSION}`;
@@ -63,12 +63,12 @@ export const CAMERA_DEFAULT = {
 
 export function getResponsiveDefaultCamera(width, height) {
   const aspect = width / Math.max(1, height);
-  // Pull back slightly on portrait phones so all 9 cups stay cleanly framed
-  const distScale = aspect < 0.85 ? Math.min(1.55, 0.96 / Math.max(0.42, aspect)) : 1.0;
+  // Pull back cleanly on portrait phones so all 9 cups stay framed with breathing room
+  const distScale = aspect < 0.85 ? Math.min(1.85, 1.08 / Math.max(0.42, aspect)) : 1.0;
   return {
     position: [
       CAMERA_DEFAULT.position[0] * distScale,
-      CAMERA_DEFAULT.position[1] * (1 + (distScale - 1) * 0.65),
+      CAMERA_DEFAULT.position[1] * (1 + (distScale - 1) * 0.62),
       CAMERA_DEFAULT.position[2] * distScale,
     ],
     target: [...CAMERA_DEFAULT.target],
