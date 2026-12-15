@@ -2,16 +2,17 @@ import * as THREE from 'three';
 
 /**
  * Five floating blown-glass bulbs inside the Galileo thermometer, top to bottom:
- *   18°C light sky blue -> 20°C red -> 22°C dark cobalt blue -> 24°C amber/orange -> 26°C medium blue
+ *   18°C vivid light sky blue -> 20°C strong red -> 22°C deep cobalt blue ->
+ *   24°C rich amber/orange -> 26°C saturated medium blue
  * Carefully staggered in X/Z/Y inside the cylinder safe zone so bulbs, pointed stems, and hanging
  * brass tags never intersect each other or the glass cylinder wall during buoyant bobbing.
  */
 const BULB_SPECS = [
-  { temp: '18°C', color: '#4cbcf0', y: 9.25, x: -0.34, z: 0.24, rotY: 0.16, phase: 0.4, speed: 0.82 },
-  { temp: '20°C', color: '#cf1b24', y: 7.86, x: 0.38, z: -0.20, rotY: -0.20, phase: 1.7, speed: 0.74 },
-  { temp: '22°C', color: '#10379c', y: 6.46, x: -0.36, z: -0.22, rotY: 0.14, phase: 3.1, speed: 0.88 },
-  { temp: '24°C', color: '#eb7d10', y: 5.04, x: 0.36, z: 0.24, rotY: -0.16, phase: 4.4, speed: 0.78 },
-  { temp: '26°C', color: '#1e72d4', y: 3.62, x: -0.34, z: -0.16, rotY: 0.10, phase: 5.5, speed: 0.70 },
+  { temp: '18°C', color: '#0072de', y: 9.25, x: -0.34, z: 0.24, rotY: 0.16, phase: 0.4, speed: 0.82 },
+  { temp: '20°C', color: '#ad0003', y: 7.86, x: 0.38, z: -0.20, rotY: -0.20, phase: 1.7, speed: 0.74 },
+  { temp: '22°C', color: '#000b78', y: 6.46, x: -0.36, z: -0.22, rotY: 0.14, phase: 3.1, speed: 0.88 },
+  { temp: '24°C', color: '#c43200', y: 5.04, x: 0.36, z: 0.24, rotY: -0.16, phase: 4.4, speed: 0.78 },
+  { temp: '26°C', color: '#0038b8', y: 3.62, x: -0.34, z: -0.16, rotY: 0.10, phase: 5.5, speed: 0.70 },
 ];
 
 export const THERMOMETER_DIMS = {
@@ -245,22 +246,22 @@ function createBulbGlassGeometry() {
 
 /**
  * Builds the colored liquid volume filling the lower half of each blown-glass bulb,
- * capped cleanly with a flat horizontal liquid surface right across the middle!
+ * capped cleanly with a flat horizontal liquid surface right across the equator!
  */
 function createBulbLiquidGeometry() {
-  const R = THERMOMETER_DIMS.bulbRadius * 0.89;
-  const halfH = THERMOMETER_DIMS.bulbBodyHeight * 0.45;
+  const R = THERMOMETER_DIMS.bulbRadius * 0.91;
+  const halfH = THERMOMETER_DIMS.bulbBodyHeight * 0.46;
   const pts = [];
   const steps = 14;
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    const phi = -Math.PI * 0.49 + t * (Math.PI * 0.51);
+    const phi = -Math.PI * 0.49 + t * (Math.PI * 0.52);
     const r = Math.max(0.001, Math.cos(phi) * R * (1.0 - 0.04 * Math.sin(phi)));
     const y = Math.sin(phi) * halfH;
     pts.push(new THREE.Vector2(r, y));
   }
   const surfaceY = pts[pts.length - 1].y;
-  pts.push(new THREE.Vector2(pts[pts.length - 1].x * 0.96, surfaceY + 0.012));
+  pts.push(new THREE.Vector2(pts[pts.length - 1].x * 0.97, surfaceY + 0.010));
   pts.push(new THREE.Vector2(0.001, surfaceY));
 
   const geo = new THREE.LatheGeometry(pts, 32);
@@ -269,8 +270,11 @@ function createBulbLiquidGeometry() {
 }
 
 /**
- * Custom physical-look blown-glass Fresnel material for the clear upper onion bulb domes & stems
- * so the glass rim, pointed stem, and specular highlights read crisply inside the outer glass tube!
+ * Crystal-clear blown-glass Fresnel shader for the onion bulb shells & pointed top stems:
+ *  - On the lower liquid-filled half (vLocalY < 0.04): ultra-clear interior (ZERO milky white
+ *    washout over the vivid dye colors!) with only a razor-thin glossy glass rim & pinpoint highlight.
+ *  - On the upper clear dome & pointed glass stem: crisp blown-glass refractive silhouette and
+ *    specular window/candlelight glints!
  */
 function createBlownGlassBulbMaterial() {
   return new THREE.ShaderMaterial({
@@ -279,7 +283,7 @@ function createBlownGlassBulbMaterial() {
     side: THREE.FrontSide,
     uniforms: {
       uGlassTint: { value: new THREE.Color('#eef7fc') },
-      uRimDark: { value: new THREE.Color('#4a5c68') },
+      uRimDark: { value: new THREE.Color('#384956') },
       uLightDir: { value: new THREE.Vector3(0.52, 0.72, 0.46).normalize() },
       uCandleGlow: { value: 0.0 },
     },
@@ -308,26 +312,31 @@ function createBlownGlassBulbMaterial() {
         vec3 N = normalize(vNormalW);
         vec3 V = normalize(vViewDirW);
         float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
-        float fresnel = pow(1.0 - ndotv, 2.2);
+        float fresnel = pow(1.0 - ndotv, 2.8);
 
-        // Crisp key window specular highlight + warm candlelight glint when lit
+        // Tight photographic glass specular glints (pinpoint highlights without milky washout!)
         vec3 H1 = normalize(uLightDir + V);
-        float spec1 = pow(max(0.0, dot(N, H1)), 90.0);
+        float spec1 = pow(max(0.0, dot(N, H1)), 140.0);
         vec3 H2 = normalize(normalize(vec3(-0.65, 0.45, 0.6)) + V);
-        float spec2 = pow(max(0.0, dot(N, H2)), 48.0) * 0.45;
+        float spec2 = pow(max(0.0, dot(N, H2)), 75.0) * 0.40;
         vec3 Hcandle = normalize(normalize(vec3(0.85, 0.25, 0.45)) + V);
-        float specCandle = pow(max(0.0, dot(N, Hcandle)), 36.0) * uCandleGlow * 0.85;
+        float specCandle = pow(max(0.0, dot(N, Hcandle)), 55.0) * uCandleGlow * 0.90;
 
-        // Pointed glass stem on top has slightly thicker glass refraction so it reads clearly
-        float stemBoost = smoothstep(0.36, 0.52, vLocalY) * 0.28;
+        // Clear upper half (air above liquid) vs lower half (vivid colored liquid behind glass)
+        float upperHalf = smoothstep(-0.02, 0.08, vLocalY);
+        float stemBoost = smoothstep(0.36, 0.52, vLocalY) * 0.30;
 
-        // Classic blown-glass silhouette: subtle dark refractive edge + bright glass specular rim
-        vec3 rimCol = mix(uRimDark, uGlassTint, smoothstep(0.18, 0.82, N.y * 0.5 + 0.5));
-        vec3 col = mix(uGlassTint * 0.92, rimCol, fresnel * 0.85);
-        col += vec3(1.0, 0.99, 0.96) * (spec1 * 1.45 + spec2);
+        // Crisp dark-edge refraction outline on glass silhouette + glossy specular reflections
+        vec3 rimCol = mix(uRimDark, uGlassTint, smoothstep(0.28, 0.88, N.y * 0.5 + 0.5));
+        vec3 col = mix(uRimDark * 0.7, rimCol, upperHalf * 0.65 + 0.35);
+        col += vec3(1.0, 0.99, 0.96) * (spec1 * 1.65 + spec2);
         col += vec3(1.0, 0.74, 0.34) * specCandle;
 
-        float alpha = clamp(0.10 + fresnel * 0.56 + stemBoost + spec1 * 0.85 + spec2 * 0.4 + specCandle * 0.5, 0.0, 0.92);
+        // Keep center of lower liquid-filled half completely clear (alpha ~0.01) so saturated
+        // liquid colors shine through with full jewel vibrancy!
+        float baseAlpha = mix(0.01, 0.07, upperHalf);
+        float rimAlpha = fresnel * mix(0.36, 0.54, upperHalf);
+        float alpha = clamp(baseAlpha + rimAlpha + stemBoost + spec1 * 0.92 + spec2 * 0.38 + specCandle * 0.55, 0.0, 0.94);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -430,12 +439,12 @@ function createThermometerContactShadow() {
 /**
  * Builds the complete Galileo Thermometer standing on the granite countertop:
  *  - Deep glossy burgundy/maroon lacquered open-window frame matching reference photos
- *  - Clear refractive glass cylinder (`depthWrite: false` so inner blown-glass bulb domes,
- *    pointed top stems, and top fluid meniscus render cleanly inside the refractive glass!)
- *  - Thick solid refractive glass base puck at the bottom
- *  - Visible clear fluid surface line (concave meniscus + bright capillary rim) near the top
- *  - Five floating blown-glass onion bulbs (sky blue 18°C, red 20°C, dark cobalt 22°C,
- *    amber 24°C, medium blue 26°C) with flat colored liquid surfaces & engraved brass tags
+ *  - Crystal-clear refractive outer glass cylinder (`transmission: 0.96`, low env veil so
+ *    vivid colored bulb liquids & brass tags shine through with zero milky washout)
+ *  - Thick solid refractive glass base puck & visible clear fluid surface meniscus near the top
+ *  - Five floating blown-glass onion bulbs with strong saturated jewel-toned liquid in the
+ *    lower half (vivid sky blue 18°C, strong red 20°C, deep cobalt blue 22°C, rich amber/orange
+ *    24°C, saturated medium blue 26°C), clear glass domes/stems above, and engraved brass tags
  *  - Slow collision-free buoyant bobbing & pendulum tag sway
  */
 export function buildGalileoThermometer() {
@@ -466,24 +475,23 @@ export function buildGalileoThermometer() {
   const frame = buildBurgundyFrame(lacquerMat);
   root.add(frame);
 
-  // 2. Clear outer glass cylinder with physical transmission + depthWrite: false
-  // Allows opaque colored liquids & brass tags to refract through the glass wall AND keeps
-  // inner transparent blown-glass bulb domes, pointed stems, and top fluid meniscus 100% visible!
+  // 2. Crystal-clear borosilicate glass cylinder with physical transmission & crisp edge highlights.
+  // Center of glass stays 98.5% crystal-clear (zero milky haze over the saturated bulb liquids!),
+  // while a crisp Fresnel specular overlay adds sharp vertical window & candlelight reflection ribbons.
   const outerGlassMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#f4f9fc'),
-    transmission: 0.93,
+    color: new THREE.Color('#ffffff'),
+    transmission: 0.985,
     opacity: 1.0,
     transparent: false,
     depthWrite: false,
-    ior: 1.48,
-    thickness: 0.34,
-    roughness: 0.035,
+    ior: 1.42,
+    thickness: 0.14,
+    roughness: 0.015,
     metalness: 0.0,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
-    attenuationColor: new THREE.Color('#e6f4f8'),
-    attenuationDistance: 20.0,
-    envMapIntensity: 1.9,
+    clearcoat: 0.0,
+    attenuationColor: new THREE.Color('#ffffff'),
+    attenuationDistance: 80.0,
+    envMapIntensity: 0.16,
   });
 
   const glassTubeH = glassTopY - (glassBottomY + glassBaseThickness);
@@ -494,37 +502,70 @@ export function buildGalileoThermometer() {
   glassTubeMesh.renderOrder = 2;
   root.add(glassTubeMesh);
 
-  // Subtle crisp glass-tube edge rim reflection overlay (renders after inner bulbs for realistic curved specular!)
-  const glassRimOverlayMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#ffffff'),
-    roughness: 0.02,
-    metalness: 0.12,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.02,
+  // Sharp vertical glass reflection ribbon & grazing Fresnel rim (0% haze in center, glossy crystal edges!)
+  const tubeHighlightMat = new THREE.ShaderMaterial({
     transparent: true,
-    opacity: 0.12,
     depthWrite: false,
-    envMapIntensity: 2.5,
+    side: THREE.FrontSide,
+    uniforms: {
+      uLightDir: { value: new THREE.Vector3(0.58, 0.45, 0.68).normalize() },
+      uCandleGlow: { value: 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vNormalW;
+      varying vec3 vViewDirW;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vNormalW = normalize(mat3(modelMatrix) * normal);
+        vViewDirW = normalize(cameraPosition - wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uLightDir;
+      uniform float uCandleGlow;
+      varying vec3 vNormalW;
+      varying vec3 vViewDirW;
+      void main() {
+        vec3 N = normalize(vNormalW);
+        vec3 V = normalize(vViewDirW);
+        float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
+        // Grazing edge glass thickness rim ONLY near silhouette (0.0 in center!)
+        float edge = pow(1.0 - ndotv, 4.2);
+        // Crisp narrow vertical specular light streak along glass tube
+        vec3 H1 = normalize(uLightDir + V);
+        float streak1 = pow(max(0.0, dot(N, H1)), 180.0);
+        vec3 H2 = normalize(normalize(vec3(-0.72, 0.30, 0.62)) + V);
+        float streak2 = pow(max(0.0, dot(N, H2)), 140.0) * 0.55;
+        vec3 Hcandle = normalize(normalize(vec3(0.86, 0.18, 0.48)) + V);
+        float candleStreak = pow(max(0.0, dot(N, Hcandle)), 72.0) * uCandleGlow * 0.85;
+
+        vec3 col = vec3(0.95, 0.98, 1.0) * (edge * 0.55 + streak1 * 1.3 + streak2);
+        col += vec3(1.0, 0.72, 0.30) * candleStreak;
+        float alpha = clamp(edge * 0.42 + streak1 * 0.72 + streak2 * 0.38 + candleStreak * 0.52, 0.0, 0.88);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
   });
-  const glassSpecOverlay = new THREE.Mesh(glassTubeGeo, glassRimOverlayMat);
-  glassSpecOverlay.position.copy(glassTubeMesh.position);
-  glassSpecOverlay.scale.set(1.003, 1.0, 1.003);
-  glassSpecOverlay.renderOrder = 7;
-  root.add(glassSpecOverlay);
+  const tubeHighlightMesh = new THREE.Mesh(glassTubeGeo, tubeHighlightMat);
+  tubeHighlightMesh.position.copy(glassTubeMesh.position);
+  tubeHighlightMesh.scale.set(1.002, 1.0, 1.002);
+  tubeHighlightMesh.renderOrder = 7;
+  root.add(tubeHighlightMesh);
 
   // Thick solid refractive glass base puck at bottom of cylinder
   const thickBaseMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#dfeef4'),
-    transmission: 0.85,
+    color: new THREE.Color('#e2f0f5'),
+    transmission: 0.88,
     ior: 1.52,
     thickness: 1.4,
-    roughness: 0.06,
+    roughness: 0.05,
     metalness: 0.02,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
-    attenuationColor: new THREE.Color('#c2dce5'),
-    attenuationDistance: 6.5,
-    envMapIntensity: 2.1,
+    clearcoatRoughness: 0.04,
+    attenuationColor: new THREE.Color('#c4dde6'),
+    attenuationDistance: 7.5,
+    envMapIntensity: 1.65,
   });
   const glassBaseMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(glassOuterR - 0.01, glassOuterR - 0.01, glassBaseThickness, 56),
@@ -534,7 +575,7 @@ export function buildGalileoThermometer() {
   glassBaseMesh.position.y = glassBottomY + glassBaseThickness * 0.5;
   root.add(glassBaseMesh);
 
-  // Bright internal refractive caustic ring at top of thick glass base (visible in menorah-front.jpg)
+  // Bright internal refractive caustic ring at top of thick glass base
   const baseRefractRim = new THREE.Mesh(
     new THREE.TorusGeometry(glassInnerR + 0.03, 0.048, 10, 48),
     new THREE.MeshPhysicalMaterial({
@@ -542,9 +583,9 @@ export function buildGalileoThermometer() {
       roughness: 0.07,
       metalness: 0.18,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.60,
       depthWrite: false,
-      envMapIntensity: 2.3,
+      envMapIntensity: 2.1,
     })
   );
   baseRefractRim.rotation.x = Math.PI / 2;
@@ -567,10 +608,10 @@ export function buildGalileoThermometer() {
     clearcoat: 1.0,
     clearcoatRoughness: 0.03,
     transparent: true,
-    opacity: 0.50,
+    opacity: 0.48,
     side: THREE.DoubleSide,
     depthWrite: false,
-    envMapIntensity: 2.4,
+    envMapIntensity: 2.2,
   });
   const meniscusMesh = new THREE.Mesh(meniscusGeo, meniscusMat);
   meniscusMesh.name = 'ThermometerFluidMeniscus';
@@ -585,9 +626,9 @@ export function buildGalileoThermometer() {
       roughness: 0.04,
       metalness: 0.28,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.80,
       depthWrite: false,
-      envMapIntensity: 2.6,
+      envMapIntensity: 2.4,
     })
   );
   fluidLineRim.rotation.x = Math.PI / 2;
@@ -595,7 +636,7 @@ export function buildGalileoThermometer() {
   fluidLineRim.renderOrder = 6;
   root.add(fluidLineRim);
 
-  // 4. Five Floating Blown-Glass Bulbs with Colored Lower Liquid, Clear Onion Domes & Brass Tags
+  // 4. Five Floating Blown-Glass Bulbs with Strong Saturated Jewel Liquids, Clear Domes & Brass Tags
   const bulbGlassGeo = createBulbGlassGeometry();
   const bulbLiquidGeo = createBulbLiquidGeometry();
   const hookGeo = new THREE.TorusGeometry(0.070, 0.022, 8, 16);
@@ -624,39 +665,56 @@ export function buildGalileoThermometer() {
     bulbRoot.position.set(spec.x, spec.y, spec.z);
     bulbRoot.rotation.y = spec.rotY;
 
-    // Rich jewel-toned colored liquid filling the lower half of the onion bulb
+    // Dense, deeply saturated colored dye liquid filling the lower half of the blown-glass bulb.
+    // Custom shader / tuned matte-jewel response prevents ACESFilmic desaturation so red stays
+    // strong crimson, cobalt stays deep cobalt, amber stays rich orange, and blues stay vivid!
     const liquidCol = new THREE.Color(spec.color);
-    const liquidMat = new THREE.MeshPhysicalMaterial({
+    const liquidMat = new THREE.MeshStandardMaterial({
       color: liquidCol,
-      roughness: 0.12,
-      metalness: 0.02,
-      clearcoat: 0.95,
-      clearcoatRoughness: 0.08,
+      roughness: 0.58,
+      metalness: 0.0,
       emissive: liquidCol.clone().multiplyScalar(0.14),
-      emissiveIntensity: 0.32,
-      envMapIntensity: 1.35,
+      emissiveIntensity: 0.16,
+      envMapIntensity: 0.03,
     });
     const liquidMesh = new THREE.Mesh(bulbLiquidGeo, liquidMat);
     bulbRoot.add(liquidMesh);
 
-    // Flat horizontal colored liquid surface meniscus right across the equator of the bulb
-    const flatSurfaceR = THERMOMETER_DIMS.bulbRadius * 0.885;
+    // Deep saturated flat horizontal liquid surface disc right across the equator of the bulb
+    // (deepened to compensate for direct overhead keyLight so orange/red never bleach to peach/pink!)
+    const flatSurfaceR = THERMOMETER_DIMS.bulbRadius * 0.905;
     const flatSurfaceDisc = new THREE.Mesh(
       new THREE.CircleGeometry(flatSurfaceR, 30),
-      new THREE.MeshPhysicalMaterial({
-        color: liquidCol.clone().lerp(new THREE.Color('#ffffff'), 0.22),
-        roughness: 0.05,
-        metalness: 0.05,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.04,
-        envMapIntensity: 1.85,
+      new THREE.MeshStandardMaterial({
+        color: liquidCol.clone().multiplyScalar(0.36),
+        roughness: 0.72,
+        metalness: 0.0,
+        emissive: liquidCol.clone().multiplyScalar(0.10),
+        emissiveIntensity: 0.12,
+        envMapIntensity: 0.02,
       })
     );
     flatSurfaceDisc.rotation.x = -Math.PI / 2;
-    flatSurfaceDisc.position.y = 0.025;
+    flatSurfaceDisc.position.y = 0.032;
     bulbRoot.add(flatSurfaceDisc);
 
-    // Clear blown-glass onion shell & pointed top stem (visible cleanly inside the outer glass cylinder!)
+    // Crisp colored meniscus rim right along the flat liquid surface circumference
+    const liquidSurfaceRim = new THREE.Mesh(
+      new THREE.TorusGeometry(flatSurfaceR * 0.985, 0.016, 8, 30),
+      new THREE.MeshStandardMaterial({
+        color: liquidCol.clone().multiplyScalar(0.75),
+        roughness: 0.32,
+        metalness: 0.0,
+        emissive: liquidCol.clone().multiplyScalar(0.18),
+        emissiveIntensity: 0.20,
+        envMapIntensity: 0.05,
+      })
+    );
+    liquidSurfaceRim.rotation.x = Math.PI / 2;
+    liquidSurfaceRim.position.y = 0.036;
+    bulbRoot.add(liquidSurfaceRim);
+
+    // Clear blown-glass onion shell & pointed top stem (zero washout over lower liquid!)
     const glassShell = new THREE.Mesh(bulbGlassGeo, bulbGlassMat);
     glassShell.renderOrder = 4;
     bulbRoot.add(glassShell);
@@ -696,6 +754,7 @@ export function buildGalileoThermometer() {
    */
   function update(elapsedSec, candleLitFactor = 0) {
     bulbGlassMat.uniforms.uCandleGlow.value = candleLitFactor;
+    tubeHighlightMat.uniforms.uCandleGlow.value = candleLitFactor;
 
     for (const b of animatedBulbs) {
       const t = elapsedSec * b.spec.speed + b.spec.phase;

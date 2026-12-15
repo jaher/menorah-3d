@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { getResponsiveDefaultCamera, THERMOMETER_PLACEMENT } from './config.js?v=7';
-import { createMenorahMaterials } from './materials.js?v=7';
-import { setupEnvironment } from './environment.js?v=7';
-import { buildBaseGroup } from './geometry/base.js?v=7';
-import { buildFeetGroup } from './geometry/feet.js?v=7';
-import { buildCupsGroup } from './geometry/cups.js?v=7';
-import { buildGalileoThermometer } from './geometry/thermometer.js?v=7';
-import { buildCandlesSystem } from './candles.js?v=7';
-import { buildFlamesSystem } from './flames.js?v=7';
+import { getResponsiveDefaultCamera, THERMOMETER_PLACEMENT } from './config.js?v=8';
+import { createMenorahMaterials } from './materials.js?v=8';
+import { setupEnvironment } from './environment.js?v=8';
+import { buildBaseGroup } from './geometry/base.js?v=8';
+import { buildFeetGroup } from './geometry/feet.js?v=8';
+import { buildCupsGroup } from './geometry/cups.js?v=8';
+import { buildGalileoThermometer } from './geometry/thermometer.js?v=8';
+import { buildCandlesSystem } from './candles.js?v=8';
+import { buildFlamesSystem } from './flames.js?v=8';
 
 const canvasContainer = document.getElementById('viewport');
 const loaderEl = document.getElementById('loader');

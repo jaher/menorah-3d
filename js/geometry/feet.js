@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DIMS } from '../config.js?v=7';
+import { DIMS } from '../config.js?v=8';
 
 /**
  * Builds one real 3D scrolled / volute bracket foot matching reference photos:

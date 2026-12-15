@@ -1,4 +1,4 @@
-export const ASSET_VERSION = '7';
+export const ASSET_VERSION = '8';
 
 export function assetUrl(path) {
   return `${path}?v=${ASSET_VERSION}`;
