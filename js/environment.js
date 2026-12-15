@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { assetUrl } from './config.js?v=6';
+import { assetUrl } from './config.js?v=7';
 
 /**
  * Creates a rich custom studio + kitchen-room PMREM environment so aged silver
@@ -211,9 +211,9 @@ export async function setupEnvironment(scene, renderer, textureLoader, onProgres
   keyLight.shadow.mapSize.set(2048, 2048);
   keyLight.shadow.camera.near = 4;
   keyLight.shadow.camera.far = 65;
-  keyLight.shadow.camera.left = -22;
-  keyLight.shadow.camera.right = 22;
-  keyLight.shadow.camera.top = 14;
+  keyLight.shadow.camera.left = -28;
+  keyLight.shadow.camera.right = 24;
+  keyLight.shadow.camera.top = 19;
   keyLight.shadow.camera.bottom = -14;
   keyLight.shadow.bias = -0.0004;
   keyLight.shadow.normalBias = 0.025;

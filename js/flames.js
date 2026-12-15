@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DIMS, getCupPositions } from './config.js?v=6';
+import { DIMS, getCupPositions } from './config.js?v=7';
 
 /**
  * Exact sculpted 3D volumetric teardrop flame geometry ported from jaher/hanukkah-3d

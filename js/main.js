@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { getResponsiveDefaultCamera } from './config.js?v=6';
-import { createMenorahMaterials } from './materials.js?v=6';
-import { setupEnvironment } from './environment.js?v=6';
-import { buildBaseGroup } from './geometry/base.js?v=6';
-import { buildFeetGroup } from './geometry/feet.js?v=6';
-import { buildCupsGroup } from './geometry/cups.js?v=6';
-import { buildCandlesSystem } from './candles.js?v=6';
-import { buildFlamesSystem } from './flames.js?v=6';
+import { getResponsiveDefaultCamera, THERMOMETER_PLACEMENT } from './config.js?v=7';
+import { createMenorahMaterials } from './materials.js?v=7';
+import { setupEnvironment } from './environment.js?v=7';
+import { buildBaseGroup } from './geometry/base.js?v=7';
+import { buildFeetGroup } from './geometry/feet.js?v=7';
+import { buildCupsGroup } from './geometry/cups.js?v=7';
+import { buildGalileoThermometer } from './geometry/thermometer.js?v=7';
+import { buildCandlesSystem } from './candles.js?v=7';
+import { buildFlamesSystem } from './flames.js?v=7';
 
 const canvasContainer = document.getElementById('viewport');
 const loaderEl = document.getElementById('loader');
@@ -119,6 +120,13 @@ async function init() {
   menorahGroup.add(feetGroup);
   menorahGroup.add(cupsGroup);
   scene.add(menorahGroup);
+
+  // Build Galileo thermometer standing beside the menorah on the granite countertop
+  setProgress(0.82, 'Crafting glass Galileo thermometer…');
+  const thermometer = buildGalileoThermometer();
+  thermometer.root.position.set(...THERMOMETER_PLACEMENT.position);
+  thermometer.root.rotation.y = THERMOMETER_PLACEMENT.rotationY;
+  scene.add(thermometer.root);
 
   // Build traditional Hanukkah blue & ivory wax candles + molten wax drips & flames
   setProgress(0.88, 'Preparing Hanukkah wax candles & candlelight…');
@@ -354,6 +362,7 @@ async function init() {
 
     const targetAmbiance = flames.update(elapsed, dt);
     ambianceMix += (targetAmbiance - ambianceMix) * Math.min(1, dt * 4.2);
+    thermometer.update(elapsed, ambianceMix);
 
     currentBg.lerpColors(dayBg, nightBg, ambianceMix);
     scene.background.copy(currentBg);
@@ -385,6 +394,7 @@ async function init() {
     camera,
     controls,
     menorahGroup,
+    thermometer,
     env,
     candles,
     flames,

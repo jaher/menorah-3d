@@ -1,4 +1,4 @@
-export const ASSET_VERSION = '6';
+export const ASSET_VERSION = '7';
 
 export function assetUrl(path) {
   return `${path}?v=${ASSET_VERSION}`;
@@ -55,28 +55,34 @@ export function getCupPositions() {
   return positions;
 }
 
+export const THERMOMETER_PLACEMENT = {
+  // Stands beside the left/shamash end of the menorah on the granite countertop (as in menorah-front.jpg)
+  position: [-19.4, 0, -2.5],
+  rotationY: 0.34,
+};
+
 export const CAMERA_DEFAULT = {
-  // Hero 3/4 view matching reference/menorah-front-right.jpg with full 9-cup framing
-  position: [15.0, 13.8, 32.5],
-  target: [0, 3.6, 0],
+  // Hero 3/4 view framing both the full 9-cup menorah and the Galileo thermometer beside it cleanly
+  position: [13.5, 14.4, 37.5],
+  target: [-2.2, 4.4, -0.3],
 };
 
 export const CAMERA_CANDLES = {
-  // Slightly raised & pulled-back 3/4 framing when tall Hanukkah wax candles are placed
-  position: [17.5, 16.2, 39.0],
-  target: [0, 6.2, 0],
+  // Raised & pulled-back 3/4 framing when tall Hanukkah wax candles are placed
+  position: [16.0, 16.8, 43.0],
+  target: [-2.0, 6.4, -0.3],
 };
 
 export function getResponsiveDefaultCamera(width, height, withCandles = false) {
   const base = withCandles ? CAMERA_CANDLES : CAMERA_DEFAULT;
   const aspect = width / Math.max(1, height);
-  // Pull back cleanly on portrait phones so all 9 cups / candles stay framed with breathing room
-  const distScale = aspect < 0.85 ? Math.min(1.85, 1.08 / Math.max(0.42, aspect)) : 1.0;
+  // Pull back cleanly on portrait phones so both menorah & Galileo thermometer stay framed
+  const distScale = aspect < 0.85 ? Math.min(1.92, 1.12 / Math.max(0.42, aspect)) : 1.0;
   return {
     position: [
-      base.position[0] * distScale,
-      base.position[1] * (1 + (distScale - 1) * 0.58),
-      base.position[2] * distScale,
+      base.target[0] + (base.position[0] - base.target[0]) * distScale,
+      base.position[1] * (1 + (distScale - 1) * 0.55),
+      base.target[2] + (base.position[2] - base.target[2]) * distScale,
     ],
     target: [...base.target],
   };

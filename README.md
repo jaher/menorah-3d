@@ -9,7 +9,10 @@ Interactive 3D reconstruction (Three.js) of an aged silver-toned Hanukkah menora
 ## Finished Render Previews
 
 ### Hero View (Daylight on Polished Reddish-Brown Granite)
-![Hero 3/4 view of the aged silver Jerusalem Old City menorah on polished granite](screenshots/hero-daylight.jpg)
+![Hero 3/4 view of the aged silver Jerusalem Old City menorah and burgundy Galileo thermometer on polished granite](screenshots/hero-daylight.jpg)
+
+### Close-Up: Burgundy Lacquered Galileo Thermometer, Glass Bulbs & Brass Tags
+![Close-up of the glossy burgundy Galileo thermometer with clear fluid meniscus, five blown-glass onion bulbs, and engraved 18°C–26°C brass tags](screenshots/closeup-thermometer.jpg)
 
 ### Close-Up: Jerusalem Old City Bas-Relief & Diamond-Lattice Oil Cups
 ![Close-up of the Western Wall ashlar courses, crenellated gate, and diamond-lattice bell cups](screenshots/closeup-relief.jpg)
@@ -37,6 +40,10 @@ Interactive 3D reconstruction (Three.js) of an aged silver-toned Hanukkah menora
   - **Put Candle (`+ Candle`)** or **click/tap directly on any cup** to place hand-twisted spiral-fluted blue & ivory tapered Hanukkah wax candles in authentic **right-to-left** order (Shamash + Night 1 on the far right through Night 8 leftward). Candles never melt or shrink.
   - **Real-Time Molten Wax Drips:** Glossy wax teardrops swell at the melted rim of each lit candle, slide down the tapered shaft leaving wet rivulet trails, and occasionally pool at the silver cup rim.
   - **Light Flames / Night 1–8 Selector:** Ignites 3D volumetric flames with flickering point lights in authentic **left-to-right** order starting from the Shamash (works in both Wax Candles mode and bare Oil-Cup mode with olive oil pools & floating wicks).
+- **Galileo Thermometer Companion Piece:**
+  - Deep glossy burgundy/maroon lacquered open-window cylindrical frame (curved top cap band, two side pillars, curved bottom base) seated beside the menorah on the granite countertop with contact shadow.
+  - Clear refractive glass cylinder with thick solid refractive glass base and visible top fluid surface meniscus.
+  - Five gently bobbing blown-glass flattened onion bulbs with pointed top stems, flat colored liquid surfaces in the lower half (top to bottom: light sky blue `18°C`, red `20°C`, dark cobalt blue `22°C`, amber/orange `24°C`, medium blue `26°C`), and hanging oval engraved brass tags on wire rings — strictly collision-free with candlelight reflections.
 - **Controls & Mobile Responsive:** Orbit / zoom / pan (mouse & touch), auto-rotate pausing immediately on user interaction, keyboard shortcuts `1–8` (and `0` for Shamash only), Reset View button, and full mobile portrait framing.
 
 ---
